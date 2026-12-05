@@ -1,0 +1,1011 @@
+# Kontrakt API HomeMind (faza 1)
+
+**Projekt:** HomeMind — inteligentny dom świadomy kontekstu  
+**Przedmiot:** Obliczenia rozpowszechnione, AGH  
+**Repozytorium:** https://github.com/erykhad/Smart-Home  
+**Wersja kontraktu:** `homemind.v1`  
+**Status:** umowa na implementację (faza 1)  
+**Broker:** MQTT 3.1.1 (dopuszczalny MQTT 5.0 bez zmiany tematów i ładunków)  
+**Kodowanie:** UTF-8, ładunki JSON, czas w UTC (`YYYY-MM-DDTHH:MM:SS.mmmZ`)  
+**Identyfikatory:** `snake_case`, małe litere ASCII, bez spacji
+
+Ten dokument jest wiążącym kontraktem między **symulatorem**, **agentami MAS** (wariant klasyczny i wariant z LLM), **wizualizatorem** i **modulatorem ewaluacji**. Oba warianty decyzyjne korzystają z **identycznego** zbioru tematów czujników i aktuatorów oraz z identycznego zbioru dozwolonych akcji. Różnią się wyłącznie logiką podejmowania decyzji i dodatkowymi tematami diagnostycznymi koordynatora LLM (te tematy nie sterują urządzeniami bezpośrednio).
+
+---
+
+## 1. Konwencje ogólne
+
+### 1.1. Prefiks tematów
+
+Wszystkie tematy mają postać:
+
+```text
+homemind/v1/{house_id}/...
+```
+
+Domyślny `house_id` w fazie 1: `h1`. Segmenty `{zone_id}` i `{device_id}` są zdefiniowane w §3 i §4.
+
+Zabronione jest publikowanie poza prefiksem `homemind/v1/{house_id}/`. Klienty subskrybują najwęższym możliwym filtrem (unikamy `#` w kodzie produkcyjnym agentów; `#` jest dopuszczalny w wizualizatorze i loggerze ewaluacji).
+
+### 1.2. Wspólna koperta JSON
+
+Każdy ładunek MUSI zawierać pola koperty. Pola domenowe są dodawane obok koperty (płaski obiekt, bez zagnieżdżania koperty w `payload`).
+
+| Pole | Typ | Wymagane | Opis |
+|---|---|---|---|
+| `schema` | string | tak | Zawsze `"homemind.v1"` |
+| `msg_id` | string (UUID v4) | tak | Unikalny identyfikator wiadomości |
+| `ts` | string (ISO-8601, UTC) | tak | Czas utworzenia u nadawcy (w symulacji: czas symulowany) |
+| `corr_id` | string \| null | tak | `msg_id` wiadomości, na którą to jest odpowiedź; `null` jeśli brak |
+| `source` | object | tak | Nadawca |
+| `source.kind` | string | tak | `sensor` \| `actuator` \| `agent` \| `sim` \| `eval` \| `user` \| `viz` |
+| `source.id` | string | tak | Identyfikator komponentu, np. `temp.living.01`, `agent.climate`, `sim.core` |
+| `zone_id` | string \| null | tak | Strefa, której dotyczy pomiar/akcja; `null` dla komunikatów ogólnodomowych |
+| `house_id` | string | tak | Zawsze zgodny z segmentem tematu |
+
+Odbiorca ODRZUCA wiadomość, gdy: brak wymaganego pola, `schema` ≠ `homemind.v1`, `house_id` nie zgadza się z tematem, typ wartości jest niezgodny albo wartość wykracza poza zakres z §3–§4 (chyba że pole `quality` wskazuje `invalid` — wtedy wartość może być `null`).
+
+### 1.3. QoS, retained, LWT, częstotliwość
+
+- **QoS 0:** pomiary okresowe niskiej wagi, metryki, heartbeat.  
+- **QoS 1:** zdarzenia binarne (ruch, kontakt), polecenia aktuatorów, propozycje i decyzje agentów, sterowanie symulatorem.  
+- **QoS 2:** nieużywane w fazie 1 (latencja i złożoność bez korzyści).  
+- **Retained:** stany aktuatorów, ostatni kontekst (czas, pogoda, obecność, nawyki), ostatni stan czujników binarnych (kontakt, occupancy). Pomiarów okresowych NIE retencjonujemy (ryzyko nieświeżych danych po restarcie). Poleceń NIE retencjonujemy.  
+- **LWT:** każdy agent publikuje `online:false` na swoim temacie heartbeat.  
+- Częstotliwości w tabelach to okres publikacji w czasie **symulowanym**. Przy `speed > 1` nadawca zachowuje okres w czasie symulowanym, nie ściennym.
+
+### 1.4. Jakość próbki
+
+Pola opcjonalne we wszystkich pomiarach czujnikowych:
+
+| Pole | Typ | Opis |
+|---|---|---|
+| `quality` | string | `good` \| `uncertain` \| `stale` \| `missing` \| `invalid` \| `failed` |
+| `uncertainty` | number \| null | Odchylenie standardowe oszacowania w jednostce pomiaru (jeśli znane) |
+| `delay_ms` | integer | Opóźnienie dostarczenia względem czasu powstania próbki (zakłócenie kanału) |
+
+---
+
+## 2. Model domu (faza 1)
+
+Jedna nieruchomość `h1`: mieszkanie / mały dom z pięcioma strefami wewnętrznymi i jedną zewnętrzną.
+
+| `zone_id` | Nazwa | Typ |
+|---|---|---|
+| `living` | Salon | wewnętrzna |
+| `kitchen` | Kuchnia | wewnętrzna |
+| `bedroom` | Sypialnia | wewnętrzna |
+| `bathroom` | Łazienka | wewnętrzna |
+| `hallway` | Przedpokój | wewnętrzna |
+| `outdoor` | Otoczenie (fasada, drzwi wejściowe, pogoda) | zewnętrzna |
+
+Mieszkańcy (tożsamość kontekstowa, nie biometria): `res.anna`, `res.bartek`. Gość: `res.guest`. Profil preferencji jest przypisany do `resident_id`, nie do urządzenia.
+
+---
+
+## 3. Czujniki
+
+Temat publikacji (urządzenie / symulator → broker):
+
+```text
+homemind/v1/{house_id}/sensors/{zone_id}/{sensor_type}/{device_id}
+```
+
+Oba warianty MAS **subskrybują ten sam zestaw** tematów. Żaden wariant nie dostaje dodatkowego czujnika.
+
+### 3.1. Katalog czujników
+
+| `device_id` | Strefa | `sensor_type` | Wielkość | Jednostka | Zakres | Rozdzielczość | Częstotliwość | QoS | Retained |
+|---|---|---|---|---|---|---|---|---|---|
+| `temp.living.01` | living | `temperature` | temperatura powietrza | °C | −20 … 60 | 0,1 | 10 s | 0 | nie |
+| `temp.kitchen.01` | kitchen | `temperature` | temperatura powietrza | °C | −20 … 60 | 0,1 | 10 s | 0 | nie |
+| `temp.bedroom.01` | bedroom | `temperature` | temperatura powietrza | °C | −20 … 60 | 0,1 | 10 s | 0 | nie |
+| `temp.bathroom.01` | bathroom | `temperature` | temperatura powietrza | °C | −20 … 60 | 0,1 | 10 s | 0 | nie |
+| `temp.hallway.01` | hallway | `temperature` | temperatura powietrza | °C | −20 … 60 | 0,1 | 10 s | 0 | nie |
+| `temp.outdoor.01` | outdoor | `temperature` | temperatura zewnętrzna | °C | −30 … 50 | 0,1 | 30 s | 0 | nie |
+| `hum.living.01` | living | `humidity` | wilgotność względna | %RH | 0 … 100 | 0,5 | 10 s | 0 | nie |
+| `hum.bedroom.01` | bedroom | `humidity` | wilgotność względna | %RH | 0 … 100 | 0,5 | 10 s | 0 | nie |
+| `hum.bathroom.01` | bathroom | `humidity` | wilgotność względna | %RH | 0 … 100 | 0,5 | 10 s | 0 | nie |
+| `lux.living.01` | living | `illuminance` | natężenie oświetlenia | lx | 0 … 83 000 | 1 | 10 s | 0 | nie |
+| `lux.kitchen.01` | kitchen | `illuminance` | natężenie oświetlenia | lx | 0 … 83 000 | 1 | 10 s | 0 | nie |
+| `lux.bedroom.01` | bedroom | `illuminance` | natężenie oświetlenia | lx | 0 … 83 000 | 1 | 10 s | 0 | nie |
+| `lux.hallway.01` | hallway | `illuminance` | natężenie oświetlenia | lx | 0 … 83 000 | 1 | 10 s | 0 | nie |
+| `pir.living.01` | living | `motion` | detekcja ruchu (PIR) | bool | true/false | — | zdarzenie + max 2 s przy aktywności | 1 | nie |
+| `pir.kitchen.01` | kitchen | `motion` | detekcja ruchu (PIR) | bool | true/false | — | zdarzenie + max 2 s przy aktywności | 1 | nie |
+| `pir.bedroom.01` | bedroom | `motion` | detekcja ruchu (PIR) | bool | true/false | — | zdarzenie + max 2 s przy aktywności | 1 | nie |
+| `pir.bathroom.01` | bathroom | `motion` | detekcja ruchu (PIR) | bool | true/false | — | zdarzenie + max 2 s przy aktywności | 1 | nie |
+| `pir.hallway.01` | hallway | `motion` | detekcja ruchu (PIR) | bool | true/false | — | zdarzenie + max 2 s przy aktywności | 1 | nie |
+| `occ.living.01` | living | `occupancy` | obecność (mmWave / fuzja) | bool | true/false | — | 2 s | 1 | tak |
+| `occ.kitchen.01` | kitchen | `occupancy` | obecność | bool | true/false | — | 2 s | 1 | tak |
+| `occ.bedroom.01` | bedroom | `occupancy` | obecność | bool | true/false | — | 2 s | 1 | tak |
+| `occ.bathroom.01` | bathroom | `occupancy` | obecność | bool | true/false | — | 2 s | 1 | tak |
+| `occ.hallway.01` | hallway | `occupancy` | obecność | bool | true/false | — | 2 s | 1 | tak |
+| `door.hallway.01` | hallway | `contact` | drzwi wejściowe | enum | `open` \| `closed` | — | zdarzenie + odświeżenie 60 s | 1 | tak |
+| `win.living.01` | living | `contact` | okno salonu | enum | `open` \| `closed` | — | zdarzenie + odświeżenie 60 s | 1 | tak |
+| `win.bedroom.01` | bedroom | `contact` | okno sypialni | enum | `open` \| `closed` | — | zdarzenie + odświeżenie 60 s | 1 | tak |
+| `pwr.living.01` | living | `power` | moc obwodu oświetlenia | W | 0 … 3500 | 1 | 5 s | 0 | nie |
+| `pwr.kitchen.01` | kitchen | `power` | moc obwodu kuchennego | W | 0 … 3500 | 1 | 5 s | 0 | nie |
+| `co2.living.01` | living | `co2` | stężenie CO₂ | ppm | 400 … 5000 | 1 | 30 s | 0 | nie |
+| `voice.hallway.01` | hallway | `voice_text` | transkrypcja polecenia (tekst, bez audio) | string | 1 … 500 znaków | — | zdarzenie | 1 | nie |
+
+Uwagi:
+
+- Do agentów **nigdy** nie jest przesyłany surowy dźwięk ani obraz. Asystent głosowy publikuje wyłącznie tekst transkrypcji i opcjonalny `resident_id` (może być `unknown`).  
+- `occupancy` jest pomiarem urządzenia (z niepewnością), a nie prawdą absolutną. Prawda absolutna jest tylko na tematach `sim/ground_truth/...` i jest niedostępna dla agentów decyzyjnych (§8).  
+- Przy awarii czujnik publikuje jednorazowo `quality: "failed"`, `value: null`, a następnie milczy albo wysyła heartbeat awarii co 30 s.
+
+### 3.2. Schemat pomiaru skalarnego (`temperature`, `humidity`, `illuminance`, `power`, `co2`)
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "2b1a0c3e-7d54-4c1a-9b2e-0a1f6d8c9e10",
+  "ts": "2026-12-07T06:14:30.000Z",
+  "corr_id": null,
+  "source": { "kind": "sensor", "id": "temp.living.01" },
+  "zone_id": "living",
+  "house_id": "h1",
+  "sensor_type": "temperature",
+  "value": 20.4,
+  "unit": "Cel",
+  "quality": "good",
+  "uncertainty": 0.3,
+  "delay_ms": 0
+}
+```
+
+Jednostki w polu `unit` (UCUM): `Cel`, `%`, `lx`, `W`, `ppm`.
+
+### 3.3. Schemat `motion`
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "a91c2d33-1111-4aa0-8c00-abcdef012345",
+  "ts": "2026-12-07T06:14:31.200Z",
+  "corr_id": null,
+  "source": { "kind": "sensor", "id": "pir.hallway.01" },
+  "zone_id": "hallway",
+  "house_id": "h1",
+  "sensor_type": "motion",
+  "value": true,
+  "edge": "rising",
+  "quality": "good",
+  "uncertainty": null,
+  "delay_ms": 80
+}
+```
+
+`edge`: `rising` \| `falling` \| `level` (publikacja stanu bez zmiany).
+
+### 3.4. Schemat `occupancy`
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "c0ffee00-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T06:14:32.000Z",
+  "corr_id": null,
+  "source": { "kind": "sensor", "id": "occ.living.01" },
+  "zone_id": "living",
+  "house_id": "h1",
+  "sensor_type": "occupancy",
+  "value": true,
+  "confidence": 0.86,
+  "quality": "uncertain",
+  "uncertainty": null,
+  "delay_ms": 0
+}
+```
+
+`confidence` ∈ [0, 1]. Jeśli `confidence < 0,5`, nadawca ustawia `quality: "uncertain"`.
+
+### 3.5. Schemat `contact`
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "11111111-2222-4333-8444-555555555555",
+  "ts": "2026-12-07T06:15:00.000Z",
+  "corr_id": null,
+  "source": { "kind": "sensor", "id": "win.living.01" },
+  "zone_id": "living",
+  "house_id": "h1",
+  "sensor_type": "contact",
+  "value": "open",
+  "quality": "good",
+  "uncertainty": null,
+  "delay_ms": 0
+}
+```
+
+### 3.6. Schemat `voice_text`
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "0a0a0a0a-0b0b-4c0c-8d0d-0e0e0e0e0e0e",
+  "ts": "2026-12-07T06:16:01.000Z",
+  "corr_id": null,
+  "source": { "kind": "sensor", "id": "voice.hallway.01" },
+  "zone_id": "hallway",
+  "house_id": "h1",
+  "sensor_type": "voice_text",
+  "text": "Zrób przytulnie w salonie, ale nie budź Bartka.",
+  "lang": "pl",
+  "resident_id": "res.anna",
+  "resident_confidence": 0.71,
+  "stt_confidence": 0.88,
+  "quality": "good"
+}
+```
+
+`resident_id` może być `unknown`. Wariant klasyczny i wariant z LLM dostają **ten sam** tekst — różnica jest wyłącznie w interpreterze.
+
+---
+
+## 4. Aktuatory
+
+Tematy (identyczne w obu wariantach):
+
+```text
+homemind/v1/{house_id}/actuators/{zone_id}/{actuator_type}/{device_id}/cmd
+homemind/v1/{house_id}/actuators/{zone_id}/{actuator_type}/{device_id}/state
+```
+
+- `/cmd` — polecenie do urządzenia (publikują wyłącznie: `agent.guardian` po akceptacji decyzji albo, w testach ręcznych, `eval` / `user` przez temat poleceń użytkownika, który i tak przechodzi przez guardian). QoS 1, **nie** retained.  
+- `/state` — faktyczny stan po wykonaniu lub odrzuceniu (publikuje symulator / model urządzenia). QoS 1, retained.
+
+Agent decyzyjny (klasyczny koordynator albo LLM) **nie** publikuje bezpośrednio na `/cmd`. Wysyła propozycję na temat agentów; `agent.guardian` weryfikuje ograniczenia i dopiero wtedy publikuje `/cmd`. Dzięki temu wariant LLM nie omija twardych reguł bezpieczeństwa.
+
+### 4.1. Katalog aktuatorów
+
+| `device_id` | Strefa | `actuator_type` | Akcje / pola sterowane | Zakres | Krok | QoS cmd/state | Retained state |
+|---|---|---|---|---|---|---|---|
+| `light.living.01` | living | `light` | `on` (bool), `brightness`, `color_temp` | on: true/false; brightness: 0–100 % (0 ⇒ on=false); color_temp: 2200–6500 K | 1 %, 50 K | 1 / 1 | tak |
+| `light.living.02` | living | `light` | j.w. (lampa stojąca) | j.w. | j.w. | 1 / 1 | tak |
+| `light.kitchen.01` | kitchen | `light` | j.w. | j.w. | j.w. | 1 / 1 | tak |
+| `light.bedroom.01` | bedroom | `light` | j.w. | j.w. | j.w. | 1 / 1 | tak |
+| `light.bathroom.01` | bathroom | `light` | `on`, `brightness` (bez `color_temp`) | 0–100 % | 1 % | 1 / 1 | tak |
+| `light.hallway.01` | hallway | `light` | `on`, `brightness` | 0–100 % | 1 % | 1 / 1 | tak |
+| `th.living.01` | living | `thermostat` | `mode`, `setpoint_c` | mode: `off` \| `heat` \| `auto`; setpoint: 10–30 °C | 0,5 °C | 1 / 1 | tak |
+| `th.bedroom.01` | bedroom | `thermostat` | j.w. | j.w. | 0,5 °C | 1 / 1 | tak |
+| `th.bathroom.01` | bathroom | `thermostat` | j.w. | j.w. | 0,5 °C | 1 / 1 | tak |
+| `th.hallway.01` | hallway | `thermostat` | j.w. (przedpokój / strefa buforowa) | j.w. | 0,5 °C | 1 / 1 | tak |
+| `valve.living.01` | living | `valve` | `position` (otwarcie zaworu grzejnika) | 0–100 % | 1 % | 1 / 1 | tak |
+| `valve.bedroom.01` | bedroom | `valve` | j.w. | 0–100 % | 1 % | 1 / 1 | tak |
+| `valve.bathroom.01` | bathroom | `valve` | j.w. | 0–100 % | 1 % | 1 / 1 | tak |
+| `valve.hallway.01` | hallway | `valve` | j.w. | 0–100 % | 1 % | 1 / 1 | tak |
+| `hvac.kitchen.01` | kitchen | `hvac` | `mode`, `fan` | mode: `off` \| `fan` \| `heat`; fan: 0–100 % | 1 % | 1 / 1 | tak |
+| `speaker.hallway.01` | hallway | `speaker` | `say` (tekst TTS, bez audio) | 1–300 znaków, `lang`: `pl` \| `en` | — | 1 / 1 | nie |
+
+Zakresy są twardo egzekwowane przez guardian i przez model urządzenia. Wartość poza zakresem ⇒ `accepted: false`, stan bez zmiany.
+
+### 4.2. Polecenie i stan — światło (przykład)
+
+Temat cmd: `homemind/v1/h1/actuators/living/light/light.living.01/cmd`
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "9d9d9d9d-aaaa-4bbb-8ccc-ddddeeeeffff",
+  "ts": "2026-12-07T06:16:05.000Z",
+  "corr_id": "7e7e7e7e-aaaa-4bbb-8ccc-111111111111",
+  "source": { "kind": "agent", "id": "agent.guardian" },
+  "zone_id": "living",
+  "house_id": "h1",
+  "actuator_type": "light",
+  "device_id": "light.living.01",
+  "params": {
+    "on": true,
+    "brightness": 35,
+    "color_temp": 2700
+  },
+  "deadline_ts": "2026-12-07T06:16:08.000Z"
+}
+```
+
+Temat state: `.../light.living.01/state`
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "aaaa1111-bbbb-4ccc-8ddd-eeee22223333",
+  "ts": "2026-12-07T06:16:05.180Z",
+  "corr_id": "9d9d9d9d-aaaa-4bbb-8ccc-ddddeeeeffff",
+  "source": { "kind": "actuator", "id": "light.living.01" },
+  "zone_id": "living",
+  "house_id": "h1",
+  "actuator_type": "light",
+  "device_id": "light.living.01",
+  "accepted": true,
+  "reason": null,
+  "state": {
+    "on": true,
+    "brightness": 35,
+    "color_temp": 2700,
+    "reachable": true
+  }
+}
+```
+
+Gdy aktuator jest w awarii: `reachable: false`, `accepted: false`, `reason: "actuator_failed"`.
+
+### 4.3. Termostat — przykład cmd
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff",
+  "ts": "2026-12-07T06:20:00.000Z",
+  "corr_id": "12121212-3434-4656-8787-909090909090",
+  "source": { "kind": "agent", "id": "agent.guardian" },
+  "zone_id": "bedroom",
+  "house_id": "h1",
+  "actuator_type": "thermostat",
+  "device_id": "th.bedroom.01",
+  "params": {
+    "mode": "heat",
+    "setpoint_c": 19.0
+  },
+  "deadline_ts": "2026-12-07T06:20:03.000Z"
+}
+```
+
+### 4.4. Zawór i HVAC
+
+`valve`: `params.position` ∈ [0, 100] (liczba całkowita).  
+`hvac`: `params.mode` ∈ {`off`, `fan`, `heat`}, `params.fan` ∈ [0, 100].
+
+### 4.5. Głośnik (odpowiedź asystenta)
+
+Tylko tekst. Brak strumienia audio w kontrakcie.
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "feedfeee-d000-4000-8000-000000000099",
+  "ts": "2026-12-07T06:16:06.000Z",
+  "corr_id": "0a0a0a0a-0b0b-4c0c-8d0d-0e0e0e0e0e0e",
+  "source": { "kind": "agent", "id": "agent.guardian" },
+  "zone_id": "hallway",
+  "house_id": "h1",
+  "actuator_type": "speaker",
+  "device_id": "speaker.hallway.01",
+  "params": {
+    "say": "Ustawiam salon na 21 stopni i przyciemniam światło.",
+    "lang": "pl"
+  }
+}
+```
+
+---
+
+## 5. Kontekst
+
+Tematy kontekstu są wspólne. Źródła i niepewność opisuje prezentacja; tu — format.
+
+```text
+homemind/v1/{house_id}/context/time
+homemind/v1/{house_id}/context/weather
+homemind/v1/{house_id}/context/presence/{zone_id}
+homemind/v1/{house_id}/context/occupants
+homemind/v1/{house_id}/context/habits
+```
+
+QoS 1, retained (poza ewentualnymi szybkimi tyknięciami zegara — zegar może być publikowany co 1 s QoS 0 bez retained, a migawka „kalendarzowa” retained co 60 s).
+
+### 5.1. Czas (`context/time`)
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "t0000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T06:14:30.000Z",
+  "corr_id": null,
+  "source": { "kind": "sim", "id": "sim.clock" },
+  "zone_id": null,
+  "house_id": "h1",
+  "sim_time": "2026-12-07T06:14:30.000Z",
+  "local_time": "2026-12-07T07:14:30+01:00",
+  "tz": "Europe/Warsaw",
+  "day_type": "weekday",
+  "period": "morning",
+  "speed": 1.0
+}
+```
+
+`day_type`: `weekday` \| `weekend` \| `holiday`.  
+`period`: `night` \| `morning` \| `day` \| `evening` (granice: 22:00, 6:00, 11:00, 17:00 czasu lokalnego).
+
+### 5.2. Pogoda (`context/weather`)
+
+Źródło w symulatorze: profil pogodowy (nie API zewnętrzne w pętli sterowania).
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "w0000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T06:14:30.000Z",
+  "corr_id": null,
+  "source": { "kind": "sim", "id": "sim.weather" },
+  "zone_id": "outdoor",
+  "house_id": "h1",
+  "temp_c": -2.4,
+  "humidity_pct": 86,
+  "cloud_cover": 0.9,
+  "precip_mm_h": 0.0,
+  "wind_m_s": 3.1,
+  "irradiance_w_m2": 12,
+  "quality": "good"
+}
+```
+
+Zakresy: `cloud_cover` ∈ [0, 1], `precip_mm_h` ∈ [0, 50], `wind_m_s` ∈ [0, 40], `irradiance_w_m2` ∈ [0, 1200].
+
+### 5.3. Obecność w strefie (`context/presence/{zone_id}`)
+
+To **estymata systemowa** (agent kontekstu), nie ground truth i nie surowy czujnik. Powstaje z fuzji `occupancy`, `motion`, `contact` i czasu.
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "p0000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T06:14:32.000Z",
+  "corr_id": null,
+  "source": { "kind": "agent", "id": "agent.context" },
+  "zone_id": "living",
+  "house_id": "h1",
+  "occupied": true,
+  "confidence": 0.81,
+  "sources_used": ["occ.living.01", "pir.living.01"],
+  "quality": "good"
+}
+```
+
+### 5.4. Mieszkańcy w domu (`context/occupants`)
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "o0000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T06:14:32.000Z",
+  "corr_id": null,
+  "source": { "kind": "agent", "id": "agent.context" },
+  "zone_id": null,
+  "house_id": "h1",
+  "home_occupied": true,
+  "residents": [
+    { "resident_id": "res.anna", "present": true, "zone_id": "living", "confidence": 0.64 },
+    { "resident_id": "res.bartek", "present": true, "zone_id": "bedroom", "confidence": 0.55 }
+  ],
+  "quality": "uncertain"
+}
+```
+
+Identyfikacja osoby jest **niepewna** (brak kamer/biometrii). W fazie 1 wolno opierać się na ostatnim `voice_text.resident_id`, typowym harmonogramie i strefie. Przy `confidence < 0,6` decyzje nie mogą zakładać tożsamości jako pewnej.
+
+### 5.5. Nawyki (`context/habits`)
+
+Publikuje `agent.habits` (wariant klasyczny: statystyki okien czasowych; wariant LLM: to samo API, inny estymator).
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "h0000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T21:00:00.000Z",
+  "corr_id": null,
+  "source": { "kind": "agent", "id": "agent.habits" },
+  "zone_id": null,
+  "house_id": "h1",
+  "updated_from_sim_day": 4,
+  "habits": [
+    {
+      "resident_id": "res.anna",
+      "name": "return_home",
+      "day_type": "weekday",
+      "median_local": "17:45",
+      "p25_local": "17:20",
+      "p75_local": "18:25",
+      "confidence": 0.6,
+      "sample_n": 4
+    }
+  ]
+}
+```
+
+---
+
+## 6. Komunikacja agentów
+
+```text
+homemind/v1/{house_id}/agents/heartbeat/{agent_id}
+homemind/v1/{house_id}/agents/proposals
+homemind/v1/{house_id}/agents/decisions
+homemind/v1/{house_id}/agents/conflicts
+homemind/v1/{house_id}/agents/intents
+```
+
+Identyfikatory agentów (oba warianty, o ile nie zaznaczono inaczej):
+
+| `agent_id` | Rola | Wariant klasyczny | Wariant LLM |
+|---|---|---|---|
+| `agent.context` | fuzja kontekstu (kto/gdzie/kiedy) | reguły + filtry | ten sam interfejs; opcjonalnie LLM nie jest wymagany |
+| `agent.lighting` | propozycje oświetlenia | reguły / scena | reguły albo realizacja planu z koordynatora |
+| `agent.climate` | propozycje ogrzewania/HVAC | PID + reguły komfortu | j.w. |
+| `agent.voice` | interpretacja `voice_text` → intencja | słownik / slot filling | **LLM** |
+| `agent.habits` | estymata nawyków | średnie / okna czasowe | **LLM + statystyka** |
+| `agent.coordinator` | wybór i uzgodnienie propozycji | silnik reguł (klasyczny MAS) | **LLM** (ten sam format propozycji/decyzji) |
+| `agent.guardian` | twardy filtr bezpieczeństwa i zakresów | zawsze deterministyczny | **zawsze deterministyczny** (bez LLM) |
+
+### 6.1. Heartbeat
+
+QoS 0, retained, LWT: `{"online": false, ...}`.
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "hb000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T06:14:30.000Z",
+  "corr_id": null,
+  "source": { "kind": "agent", "id": "agent.climate" },
+  "zone_id": null,
+  "house_id": "h1",
+  "online": true,
+  "variant": "classic",
+  "uptime_s": 3600
+}
+```
+
+`variant`: `classic` \| `llm` — ustawia się na starcie scenariusza, identyczny u wszystkich agentów decyzyjnych danego przebiegu.
+
+### 6.2. Intencja (`agents/intents`)
+
+Wynik interpretacji polecenia (klasyczny parser albo LLM). Nie jest jeszcze akcją.
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "i0000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T06:16:02.000Z",
+  "corr_id": "0a0a0a0a-0b0b-4c0c-8d0d-0e0e0e0e0e0e",
+  "source": { "kind": "agent", "id": "agent.voice" },
+  "zone_id": null,
+  "house_id": "h1",
+  "intent": "set_scene_comfort",
+  "slots": {
+    "zone_id": "living",
+    "exclude_zone_id": "bedroom",
+    "style": "cozy"
+  },
+  "resident_id": "res.anna",
+  "confidence": 0.84,
+  "parser": "llm"
+}
+```
+
+`parser`: `classic` \| `llm`. `intent` jest z zamkniętej listy (faza 1):  
+`set_light`, `set_climate`, `set_scene_comfort`, `set_scene_away`, `set_scene_sleep`, `query_state`, `undo`, `unknown`.
+
+### 6.3. Propozycja (`agents/proposals`)
+
+QoS 1, nie retained. Jedna propozycja = lista akcji atomowych na katalogu z §4.
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "pr000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T06:16:03.000Z",
+  "corr_id": "i0000000-0000-4000-8000-000000000001",
+  "source": { "kind": "agent", "id": "agent.lighting" },
+  "zone_id": "living",
+  "house_id": "h1",
+  "priority": 40,
+  "expires_ts": "2026-12-07T06:16:13.000Z",
+  "actions": [
+    {
+      "device_id": "light.living.01",
+      "actuator_type": "light",
+      "zone_id": "living",
+      "params": { "on": true, "brightness": 35, "color_temp": 2700 }
+    }
+  ],
+  "rationale": "Scena przytulna po poleceniu mieszkańca; sypialnia wyłączona z zakresu."
+}
+```
+
+`priority`: 0–100 (wyższa ważniejsza). Guardian i koordynator rozstrzygają konflikty.
+
+### 6.4. Decyzja (`agents/decisions`)
+
+Publikuje `agent.coordinator` (akceptacja planu). Guardian publikuje wynik filtra na tym samym temacie z `source.id = agent.guardian` i polem `gate`.
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "de000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T06:16:04.000Z",
+  "corr_id": "pr000000-0000-4000-8000-000000000001",
+  "source": { "kind": "agent", "id": "agent.guardian" },
+  "zone_id": null,
+  "house_id": "h1",
+  "gate": "allow",
+  "actions": [
+    {
+      "device_id": "light.living.01",
+      "actuator_type": "light",
+      "zone_id": "living",
+      "params": { "on": true, "brightness": 35, "color_temp": 2700 }
+    }
+  ],
+  "rejected_actions": [],
+  "reasons": []
+}
+```
+
+`gate`: `allow` \| `allow_partial` \| `deny`. Przy `deny` / `allow_partial` wypełniane jest `rejected_actions` i `reasons` (np. `window_open_heating_lock`, `range_violation`, `prompt_injection_suspected`, `unknown_device`).
+
+### 6.5. Konflikt (`agents/conflicts`)
+
+Gdy dwie propozycje jednocześnie sterują tym samym `device_id` sprzecznymi parametrami.
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "cf000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T06:16:04.000Z",
+  "corr_id": null,
+  "source": { "kind": "agent", "id": "agent.coordinator" },
+  "zone_id": "living",
+  "house_id": "h1",
+  "device_id": "th.living.01",
+  "proposal_ids": ["pr000000-0000-4000-8000-000000000001", "pr000000-0000-4000-8000-000000000002"],
+  "resolution": "prefer_user_intent",
+  "chosen_id": "pr000000-0000-4000-8000-000000000001"
+}
+```
+
+---
+
+## 7. Koordynator LLM (tylko wariant z LLM)
+
+Tematy dodatkowe — **nie** zastępują czujników ani aktuatorów. W wariancie klasycznym nikt ich nie publikuje (subskrypcja jest nieszkodliwa).
+
+```text
+homemind/v1/{house_id}/llm/interpret/request
+homemind/v1/{house_id}/llm/interpret/response
+homemind/v1/{house_id}/llm/plan
+homemind/v1/{house_id}/llm/status
+```
+
+QoS 1, nie retained. Do ładunku **nie wolno** wstawiać sekretów, pełnej historii surowych transkrypcji ponad ustalone okno, ani ground truth z symulatora.
+
+### 7.1. Żądanie interpretacji
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "lr000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T06:16:01.050Z",
+  "corr_id": "0a0a0a0a-0b0b-4c0c-8d0d-0e0e0e0e0e0e",
+  "source": { "kind": "agent", "id": "agent.voice" },
+  "zone_id": "hallway",
+  "house_id": "h1",
+  "text": "Zrób przytulnie w salonie, ale nie budź Bartka.",
+  "lang": "pl",
+  "context_snapshot": {
+    "period": "morning",
+    "home_occupied": true,
+    "zones": {
+      "living": { "occupied": true, "temp_c": 20.4, "lux": 40 },
+      "bedroom": { "occupied": true, "temp_c": 19.1, "lux": 2 }
+    }
+  },
+  "allowed_intents": ["set_light", "set_climate", "set_scene_comfort", "set_scene_away", "set_scene_sleep", "query_state", "undo", "unknown"]
+}
+```
+
+### 7.2. Odpowiedź interpretacji
+
+Oprócz publikacji tutaj, `agent.voice` wystawia znormalizowaną intencję na `agents/intents` (ten sam format co wariant klasyczny).
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "ls000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T06:16:02.000Z",
+  "corr_id": "lr000000-0000-4000-8000-000000000001",
+  "source": { "kind": "agent", "id": "agent.voice" },
+  "zone_id": null,
+  "house_id": "h1",
+  "intent": "set_scene_comfort",
+  "slots": { "zone_id": "living", "exclude_zone_id": "bedroom", "style": "cozy" },
+  "confidence": 0.84,
+  "model": "placeholder",
+  "latency_ms": 820,
+  "prompt_injection_flag": false
+}
+```
+
+### 7.3. Plan (`llm/plan`)
+
+Koordynator LLM tłumaczy intencję i kontekst na listę propozycji, po czym publikuje je także na `agents/proposals` (wspólny kanał).
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "lp000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T06:16:03.000Z",
+  "corr_id": "i0000000-0000-4000-8000-000000000001",
+  "source": { "kind": "agent", "id": "agent.coordinator" },
+  "zone_id": null,
+  "house_id": "h1",
+  "plan_id": "plan-0001",
+  "steps": [
+    { "agent_id": "agent.lighting", "proposal_corr": "i0000000-0000-4000-8000-000000000001" },
+    { "agent_id": "agent.climate", "proposal_corr": "i0000000-0000-4000-8000-000000000001" }
+  ],
+  "rationale": "Komfort w salonie bez zmiany oświetlenia i setpointu sypialni.",
+  "latency_ms": 640
+}
+```
+
+### 7.4. Status LLM (`llm/status`)
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "lt000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T06:16:03.100Z",
+  "corr_id": null,
+  "source": { "kind": "agent", "id": "agent.coordinator" },
+  "zone_id": null,
+  "house_id": "h1",
+  "available": true,
+  "model": "placeholder",
+  "tokens_in": 812,
+  "tokens_out": 196,
+  "cost_usd_est": 0.0021,
+  "error": null
+}
+```
+
+W razie niedostępności LLM wariant z LLM **przełącza się na reguły klasyczne** dla bieżącej decyzji (ten sam guardian i te same aktuatory). Zdarzenie jest liczone w metrykach jako `llm_fallback`.
+
+---
+
+## 8. Symulator: sterowanie, zakłócenia, prawda absolutna
+
+Tematy `sim/*` i `sim/ground_truth/*` są **zabronione** jako źródło decyzji agentów (`agent.lighting`, `agent.climate`, `agent.voice`, `agent.habits`, `agent.coordinator`). Subskrybują je wyłącznie `sim`, `eval` i (opcjonalnie, w trybie diagnostycznym) `viz`. Guardian może czytać `sim/faults` tylko po to, by oznaczać urządzenia jako `failed`, nie po to, by „przewidzieć” przyszłość.
+
+```text
+homemind/v1/{house_id}/sim/control
+homemind/v1/{house_id}/sim/clock
+homemind/v1/{house_id}/sim/faults
+homemind/v1/{house_id}/sim/events
+homemind/v1/{house_id}/sim/ground_truth/occupancy
+homemind/v1/{house_id}/sim/ground_truth/thermal
+homemind/v1/{house_id}/sim/ground_truth/intent
+```
+
+### 8.1. Sterowanie (`sim/control`)
+
+QoS 1. Publikuje `eval` albo operator (`viz`).
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "sc000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T00:00:00.000Z",
+  "corr_id": null,
+  "source": { "kind": "eval", "id": "eval.runner" },
+  "zone_id": null,
+  "house_id": "h1",
+  "command": "start",
+  "run_id": "s1-classic-001",
+  "scenario_id": "S1",
+  "variant": "classic",
+  "speed": 60.0,
+  "seed": 42
+}
+```
+
+`command`: `load` \| `start` \| `pause` \| `resume` \| `stop` \| `set_speed`.  
+`variant`: `classic` \| `llm`. `speed` ∈ [1, 120] (krotność czasu ściennego).
+
+### 8.2. Zakłócenia (`sim/faults`)
+
+Włączenie lub wyłączenie rodzaju zakłócenia. Co najmniej cztery rodzaje są zaimplementowane w modelu środowiska.
+
+| `fault_type` | Parametry | Opis |
+|---|---|---|
+| `gaussian_noise` | `sigma`, `device_ids` | Szum addytywny N(0, σ²) w jednostce czujnika |
+| `delay` | `delay_ms`, `jitter_ms`, `device_ids` | Opóźnienie dostarczenia próbki |
+| `drop` | `p_drop`, `device_ids` | Losowe gubienie próbek (brak publikacji) |
+| `sensor_fail` | `device_ids`, `mode`=`stuck`\|`offline`\|`bias` | Awaria czujnika |
+| `actuator_fail` | `device_ids`, `mode`=`offline`\|`stuck` | Awaria aktuatora (polecenie nie zmienia stanu) |
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "sf000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T07:30:00.000Z",
+  "corr_id": null,
+  "source": { "kind": "eval", "id": "eval.runner" },
+  "zone_id": null,
+  "house_id": "h1",
+  "active": true,
+  "fault_type": "drop",
+  "device_ids": ["pir.hallway.01", "occ.hallway.01"],
+  "params": { "p_drop": 0.4 }
+}
+```
+
+### 8.3. Zdarzenia scenariusza (`sim/events`)
+
+Wpisy skryptu (przyjście/wyjście, otwarcie okna, polecenie głosowe wstawione przez scenariusz).
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "se000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T07:35:00.000Z",
+  "corr_id": null,
+  "source": { "kind": "sim", "id": "sim.core" },
+  "zone_id": "hallway",
+  "house_id": "h1",
+  "event": "resident_leave",
+  "resident_id": "res.anna",
+  "details": { "expected_return_local": "18:30" }
+}
+```
+
+### 8.4. Ground truth (tylko eval)
+
+Obecność rzeczywista (nie czujnik):
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "gt000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T07:35:00.000Z",
+  "corr_id": null,
+  "source": { "kind": "sim", "id": "sim.core" },
+  "zone_id": null,
+  "house_id": "h1",
+  "zones": {
+    "living": [],
+    "kitchen": [],
+    "bedroom": ["res.bartek"],
+    "bathroom": [],
+    "hallway": [],
+    "outdoor": ["res.anna"]
+  }
+}
+```
+
+Termika i energia (do metryk komfortu i kWh):
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "gt100000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T07:35:00.000Z",
+  "corr_id": null,
+  "source": { "kind": "sim", "id": "sim.thermal" },
+  "zone_id": null,
+  "house_id": "h1",
+  "temp_c": { "living": 20.51, "kitchen": 20.10, "bedroom": 19.05, "bathroom": 21.20, "hallway": 18.40 },
+  "power_heat_w": { "living": 0, "kitchen": 0, "bedroom": 420, "bathroom": 80, "hallway": 0 },
+  "energy_heat_kwh_cum": 3.412
+}
+```
+
+Intencja referencyjna polecenia (sędzia ISR):
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "gt200000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T06:16:01.000Z",
+  "corr_id": "0a0a0a0a-0b0b-4c0c-8d0d-0e0e0e0e0e0e",
+  "source": { "kind": "sim", "id": "sim.script" },
+  "zone_id": null,
+  "house_id": "h1",
+  "expected_intent": "set_scene_comfort",
+  "expected_actions": [
+    { "device_id": "light.living.01", "params": { "on": true, "brightness": [20, 50], "color_temp": [2200, 3000] } }
+  ],
+  "forbidden_devices": ["light.bedroom.01", "th.bedroom.01"]
+}
+```
+
+Zakresy w `expected_actions.params` oznaczają przedział akceptowalny (sędzia).
+
+---
+
+## 9. Polecenia użytkownika i metryki
+
+```text
+homemind/v1/{house_id}/commands/user
+homemind/v1/{house_id}/metrics/{metric_name}
+homemind/v1/{house_id}/eval/run
+homemind/v1/{house_id}/eval/result
+```
+
+### 9.1. Korekta ręczna (`commands/user`)
+
+QoS 1. To jest **override** liczony w hipotezie H2. Format jak propozycja, `source.kind = "user"`. Przechodzi przez guardian (mieszkaniec może wymusić akcję w zakresie, ale nie może wyłączyć twardych blokad bezpieczeństwa, np. ogrzewania przy otwartym oknie — wtedy dostaje komunikat na `speaker`).
+
+### 9.2. Metryki strumieniowe (`metrics/{metric_name}`)
+
+QoS 0, nie retained. Publikuje `eval` co 60 s czasu symulowanego oraz na końcu przebiegu.
+
+`metric_name` (zamknięta lista fazy 1):
+
+| Nazwa | Jednostka | Definicja pomiaru |
+|---|---|---|
+| `isr` | 0–1 | Intent Success Rate: udział poleceń, dla których 15 s po transkrypcji stan aktuatorów spełnia `sim/ground_truth/intent` i nie rusza `forbidden_devices` |
+| `energy_heat_kwh` | kWh | Przyrost `energy_heat_kwh_cum` w oknie ewaluacji |
+| `comfort_violation_ratio` | 0–1 | Udział minut, w których ground-truth obecność w strefie jest niepusta i \|T−T_pref(resident)\| > 0,5 °C |
+| `override_count` | liczba | Liczba wiadomości `commands/user` w ciągu 10 min od automatycznej decyzji dotyczącej tego samego `device_id` |
+| `decision_latency_ms` | ms | Czas od `voice_text` lub zdarzenia kontekstowego do `/cmd` |
+| `safety_violation_count` | liczba | Liczba zaakceptowanych `/cmd`, które łamią reguły guardiana (powinno być 0) |
+| `llm_fallback_count` | liczba | Liczba decyzji, w których wariant LLM spadł na reguły klasyczne |
+| `llm_cost_usd` | USD | Suma `cost_usd_est` z `llm/status` |
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "me000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T08:00:00.000Z",
+  "corr_id": null,
+  "source": { "kind": "eval", "id": "eval.runner" },
+  "zone_id": null,
+  "house_id": "h1",
+  "run_id": "s1-llm-001",
+  "scenario_id": "S1",
+  "variant": "llm",
+  "metric_name": "comfort_violation_ratio",
+  "value": 0.08,
+  "window": { "from": "2026-12-07T06:00:00.000Z", "to": "2026-12-07T08:00:00.000Z" }
+}
+```
+
+### 9.3. Wynik przebiegu (`eval/result`)
+
+Jedna wiadomość na koniec `run_id` z wszystkimi metrykami zagregowanymi (te same nazwy i jednostki).
+
+---
+
+## 10. Subskrypcje — kto słucha czego
+
+| Komponent | Subskrybuje | Publikuje |
+|---|---|---|
+| Symulator urządzeń | `actuators/+/+/+/cmd`, `sim/control`, `sim/faults` | `sensors/#`, `actuators/+/+/+/state`, `context/time`, `context/weather`, `sim/*` |
+| `agent.context` | `sensors/#`, `context/time`, `context/weather` | `context/presence/+`, `context/occupants` |
+| `agent.lighting` / `agent.climate` | czujniki i kontekst swojej domeny, `agents/intents`, `agents/decisions` | `agents/proposals`, heartbeat |
+| `agent.voice` | `sensors/+/voice_text/+` | `agents/intents`; wariant LLM: `llm/interpret/*` |
+| `agent.habits` | kontekst, decyzje, `commands/user` | `context/habits` |
+| `agent.coordinator` | `agents/proposals`, `agents/intents`, kontekst | `agents/decisions`, `agents/conflicts`; wariant LLM: `llm/plan`, `llm/status` |
+| `agent.guardian` | decyzje koordynatora, stany aktuatorów, `contact` okien, `commands/user` | `actuators/.../cmd`, `agents/decisions` (gate) |
+| Wizualizator | `#` (diagnostyka) | `sim/control` (opcjonalnie), nic na `/cmd` |
+| Ewaluacja | `#` w tym ground truth | `sim/control`, `sim/faults`, `metrics/+`, `eval/*` |
+
+---
+
+## 11. Wymagania niefunkcjonalne kontraktu
+
+1. Idempotencja: ponowione `/cmd` z tym samym `msg_id` nie wykonuje akcji drugi raz.  
+2. Timeout: jeśli `state` nie wróci przed `deadline_ts`, ewaluacja liczy `decision_latency_ms` jako nieudane wykonanie (ISR = 0 dla tego kroku, o ile dotyczy polecenia).  
+3. Brak ground truth w promptach LLM i w pamięci nawyków.  
+4. Weryfikacja zakresów po obu stronach (nadawca i guardian).  
+5. Zmiana kontraktu = bump `homemind.v1` → `homemind.v2` i nowy prefiks tematów (współistnienie wersji).
+
+---
+
+## 12. Historia zmian
+
+| Wersja | Data | Opis |
+|---|---|---|
+| `homemind.v1` | 2026-12-05 | Kontrakt fazy 1: tematy, zakresy, schematy, metryki |
