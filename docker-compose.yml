@@ -1,0 +1,50 @@
+# HomeMind — faza 2. Start od zera:  docker compose up --build
+# Wizualizator: http://localhost:8080
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports: ["1883:1883"]
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - ./mosquitto/passwd.plain:/mosquitto/config/passwd.plain:ro
+    # hasła demonstracyjne są haszowane przy starcie (plik roboczy w /mosquitto/data)
+    entrypoint: ["/bin/sh", "-c", "cp /mosquitto/config/passwd.plain /mosquitto/data/passwd && chmod 0700 /mosquitto/data/passwd && chown mosquitto:mosquitto /mosquitto/data/passwd && mosquitto_passwd -U /mosquitto/data/passwd && exec mosquitto -c /mosquitto/config/mosquitto.conf"]
+
+  sim:
+    image: homemind:faza2
+    build: .
+    command: ["python", "-m", "homemind.sim", "--config", "${HM_CONFIG:-config/demo.yaml}"]
+    environment:
+      HM_SEED: ${HM_SEED:-}
+    volumes:
+      - ./config:/app/config:ro      # zmiana seeda / zakłóceń bez przebudowy obrazu
+      - ./runs:/app/runs             # ground truth — montowany TYLKO do symulatora
+    depends_on: [mosquitto]
+
+  agent:
+    image: homemind:faza2
+    build: .
+    command: ["python", "-m", "homemind.agent", "--chaos", "${HM_CHAOS:-0.02}"]
+    depends_on: [mosquitto]          # brak wolumenu runs/: agent nie ma dostępu do ground truth
+
+  viz:
+    image: homemind:faza2
+    build: .
+    command: ["python", "-m", "homemind.viz", "--port", "8080"]
+    environment:
+      HM_VIZ_BIND: 0.0.0.0
+    ports: ["8080:8080"]
+    depends_on: [mosquitto]
+
+  # 3 przebiegi z różnymi seedami + podsumowanie + test powtarzalności:
+  #   docker compose run --rm batch
+  batch:
+    image: homemind:faza2
+    build: .
+    profiles: ["batch"]
+    command: ["python", "eval/run_batch.py", "--house", "hb", "--repro"]
+    volumes:
+      - ./config:/app/config:ro
+      - ./runs:/app/runs
+    depends_on: [mosquitto]

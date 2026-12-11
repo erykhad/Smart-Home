@@ -1,0 +1,63 @@
+# CI HomeMind: uruchamia się dla każdego PR i pushu na main.
+# Wymagane checki przed merge'em (ustawienie w GitHub → Settings → Rules): "unit" i "e2e".
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Testy jednostkowe (walidacja /cmd)
+        run: python -m unittest discover -s tests -v
+      - name: Kompilacja wszystkich modułów
+        run: python -m compileall -q homemind eval
+      - name: Poprawność docker-compose.yml
+        run: docker compose config --quiet
+
+  e2e:
+    name: e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Broker Mosquitto (konta + ACL jak w Dockerze)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq mosquitto
+          sudo systemctl stop mosquitto || true
+          scripts/mosquitto_local.sh > /tmp/mosquitto.log 2>&1 &
+          sleep 2
+      - name: Przepływ 2 — 3 przebiegi (seed 1, 2, 3), podsumowanie i test powtarzalności
+        run: python eval/run_batch.py --seeds 1 2 3 --repro --out /tmp/ci-runs
+      - name: Zgodność z wynikami zapisanymi w repo (runs/faza-2, logi GT i summary.json)
+        run: |
+          python eval/compare_runs.py runs/faza-2 /tmp/ci-runs \
+            || { echo "::error::Wyniki różnią się od runs/faza-2. Jeśli zmiana jest zamierzona: python eval/run_batch.py --repro i commit runs/faza-2/"; exit 1; }
+      - name: Izolacja ground truth (konto agenta nie widzi sim/*)
+        run: |
+          python -m homemind.sim --config config/demo.yaml --no-lockstep --speed 60 --out-dir /tmp/ci-iso > /tmp/sim.log 2>&1 &
+          sleep 3
+          python eval/check_isolation.py --seconds 5
+      - name: Logi przy błędzie
+        if: failure()
+        run: tail -n 50 /tmp/mosquitto.log /tmp/sim.log || true
