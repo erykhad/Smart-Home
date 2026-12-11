@@ -8,7 +8,7 @@ Zespół: Eryk Hadała (symulator), Tomasz Kurcoń (klasyczny MAS), Mateusz Świ
 
 **Działa w fazie 2** (oznaczenia **[F2]** w [`contracts/api.md`](contracts/api.md), §0): czujniki `temperature`, `illuminance`, `motion`, `occupancy`, `contact`, `voice_text`; aktuatory `light`, `thermostat`, `valve`, `speaker` (z walidacją i odrzuceniami); `context/time`, `context/weather`; `agents/heartbeat`, `agents/ack`; `sim/control`, `sim/faults`, `sim/clock`, `sim/events`, `sim/ground_truth/{occupancy,thermal}`. Pozostałe tematy (wilgotność, moc, CO₂, HVAC, `context/presence|occupants|habits`, `agents/intents|proposals|decisions|conflicts`, `llm/*`, `metrics/*`) są oznaczone [F3].
 
-Podsumowanie fazy (wymagania → pliki wg rubryki, wyniki, ograniczenia, zrzut wizualizatora): [`docs/faza-2/README.md`](docs/faza-2/README.md).
+Podsumowanie fazy (wymagania → pliki wg rubryki, wyniki, ograniczenia, zrzut wizualizatora): [`docs/faza-2/README.md`](docs/faza-2/README.md). Prezentacja na demo: [`docs/faza-2/prezentacja.pdf`](docs/faza-2/prezentacja.pdf).
 
 ## Uruchomienie od zera
 
@@ -134,7 +134,7 @@ runs/faza-2/            wyniki 3 przebiegów (logi GT + podsumowanie)
 docs/llm.md             rola LLM w fazie 4
 docs/adr/               decyzje architektoniczne
 docs/faza-1/            faza 1: podsumowanie (README.md), prezentacja, szkic wizualizatora
-docs/faza-2/            faza 2: podsumowanie wg wymagań i rubryki, zrzut wizualizatora
+docs/faza-2/            faza 2: podsumowanie wg wymagań i rubryki, prezentacja na demo, zrzut wizualizatora
 ```
 
 ## Deklaracja użycia narzędzi AI

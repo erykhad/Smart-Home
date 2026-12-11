@@ -1,0 +1,481 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{polish}
+\setmainfont{Liberation Sans}[
+  Path=/usr/share/fonts/truetype/liberation/,
+  Extension=.ttf,
+  UprightFont=LiberationSans-Regular,
+  BoldFont=LiberationSans-Bold,
+  ItalicFont=LiberationSans-Italic,
+  BoldItalicFont=LiberationSans-BoldItalic]
+\setsansfont{Liberation Sans}[
+  Path=/usr/share/fonts/truetype/liberation/,
+  Extension=.ttf,
+  UprightFont=LiberationSans-Regular,
+  BoldFont=LiberationSans-Bold,
+  ItalicFont=LiberationSans-Italic,
+  BoldItalicFont=LiberationSans-BoldItalic]
+\setmonofont{Liberation Mono}[
+  Path=/usr/share/fonts/truetype/liberation/,
+  Extension=.ttf,
+  UprightFont=LiberationMono-Regular,
+  BoldFont=LiberationMono-Bold,
+  ItalicFont=LiberationMono-Italic,
+  BoldItalicFont=LiberationMono-BoldItalic,
+  Scale=0.88]
+
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\usepackage{xcolor}
+\usepackage{csquotes}
+
+\definecolor{hmink}{HTML}{15202B}
+\definecolor{hmacc}{HTML}{0F7B5A}
+\definecolor{hmacc2}{HTML}{1AA37A}
+\definecolor{hmlight}{HTML}{E8F6F1}
+\definecolor{hmsoft}{HTML}{F4F6F8}
+\definecolor{hmlime}{HTML}{C8EDE0}
+\definecolor{hmwarn}{HTML}{B42318}
+\definecolor{hmmuted}{HTML}{4B5563}
+\definecolor{hmline}{HTML}{D0D7DE}
+
+\usetheme{default}
+\usecolortheme{default}
+\setbeamercolor{normal text}{fg=hmink,bg=white}
+\setbeamercolor{structure}{fg=hmacc}
+\setbeamercolor{frametitle}{fg=hmink,bg=white}
+\setbeamercolor{title}{fg=hmink}
+\setbeamercolor{subtitle}{fg=hmmuted}
+\setbeamercolor{author}{fg=hmink}
+\setbeamercolor{institute}{fg=hmmuted}
+\setbeamercolor{date}{fg=hmmuted}
+\setbeamercolor{footline}{fg=hmmuted,bg=white}
+\setbeamercolor{block title}{fg=white,bg=hmacc}
+\setbeamercolor{block body}{fg=hmink,bg=hmlight}
+\setbeamercolor{item}{fg=hmacc}
+\setbeamercolor{alerted text}{fg=hmacc}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{title}{size=\LARGE,series=\bfseries}
+\setbeamerfont{subtitle}{size=\large}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\setbeamersize{text margin left=0.45cm,text margin right=0.45cm}
+\setbeamertemplate{frametitle}{%
+  \vspace{0.12cm}%
+  \begin{beamercolorbox}[wd=\paperwidth,leftskip=0.45cm,rightskip=0.45cm]{frametitle}%
+    \usebeamerfont{frametitle}\insertframetitle
+  \end{beamercolorbox}%
+  {\color{hmacc}\hrule height 1.4pt}%
+  \vspace{0.18cm}%
+}
+\setbeamertemplate{footline}{%
+  \leavevmode%
+  {\color{hmline}\hrule height 0.6pt}%
+  \hbox{\begin{beamercolorbox}[wd=\paperwidth,ht=0.38cm,dp=0.18cm,leftskip=0.45cm,rightskip=0.45cm]{footline}%
+    \tiny HomeMind \textbullet\ faza 2 \textbullet\ Obliczenia rozpowszechnione, AGH\hfill
+    \insertframenumber/\inserttotalframenumber
+  \end{beamercolorbox}}%
+}
+
+\newcommand{\pill}[1]{%
+  \tikz[baseline=(n.base)]{\node[fill=hmlight,text=hmacc,rounded corners=2pt,inner sep=2.2pt,font=\scriptsize\bfseries] (n) {#1};}%
+}
+\newcommand{\sm}{\fontsize{7.2}{8.8}\selectfont}
+\newcommand{\smm}{\fontsize{6.3}{7.7}\selectfont}
+
+\title{HomeMind}
+\subtitle{Faza 2: symulator i wstępny wizualizator}
+\author{Zespół HomeMind \textbullet\ Eryk Hadała, Tomasz Kurcoń, Mateusz Świątek, Kacper Drożdż}
+\institute{Obliczenia rozpowszechnione \textbullet\ AGH}
+\date{Demo fazy 2 \textbullet\ 14 grudnia 2026}
+
+\begin{document}
+
+% ---------------------------------------------------------------- 1. tytuł
+\begin{frame}[plain]
+\vspace{0.4cm}
+{\color{hmacc}\hrule height 3.2pt}
+\vspace{0.35cm}
+{\LARGE\bfseries HomeMind --- faza 2\par}
+\vspace{0.12cm}
+{\large Symulator i wstępny wizualizator\\świat, w którym w fazach 3--4 zadziałają oba warianty MAS\par}
+\vspace{0.28cm}
+{\color{hmacc}\hrule height 1pt}
+\vspace{0.32cm}
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+{\small\bfseries Co pokazujemy.} Symulator generuje dane czujników, \textbf{sam waliduje} akcje agentów,
+wstrzykuje zakłócenia z pliku konfiguracyjnego i zapisuje prawdziwy stan świata, którego agenci nie widzą.
+Wizualizator pokazuje to na żywo.\par
+\vspace{0.2cm}
+{\small\bfseries Start od zera:}\par
+\vspace{0.06cm}
+\colorbox{hmsoft}{\ttfamily\small git clone \ldots/Smart-Home \&\& cd Smart-Home}\\[2pt]
+\colorbox{hmsoft}{\ttfamily\small docker compose up --build}\quad{\small $\to$ \texttt{localhost:8080}}\par
+\vspace{0.2cm}
+{\small Repozytorium: \texttt{github.com/erykhad/Smart-Home}, tag \texttt{faza-2}.}
+\end{column}
+\begin{column}{0.42\textwidth}
+\fontsize{9}{12}\selectfont
+\textbf{Zespół HomeMind}\\[2pt]
+Eryk Hadała --- symulator\\
+Tomasz Kurcoń --- klasyczny MAS\\
+Mateusz Świątek --- wizualizator i ewaluacja\\
+Kacper Drożdż --- MAS z LLM\\[8pt]
+{\color{hmmuted}\small Obliczenia rozpowszechnione, AGH\\
+Faza 2 --- demo 14 grudnia 2026\\
+ok.\ 10 min}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 2. zakres
+\begin{frame}{Zakres fazy 2 --- mniej, ale działające}
+\vspace{-0.1cm}
+{\small Kontrakt \texttt{contracts/api.md} (\texttt{homemind.v1}) ma oznaczenia \pill{[F2]} --- działa teraz --- i \pill{[F3]} --- dochodzi w fazie 3. Polecenie do urządzenia [F3] symulator odrzuca jako \texttt{unknown\_device}.}
+\vspace{0.15cm}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\begin{block}{Działa w fazie 2 [F2]}
+{\small
+\textbf{Czujniki:} temperatura, natężenie światła, PIR, obecność, kontakt okien/drzwi, \texttt{voice\_text}\\[2pt]
+\textbf{Aktuatory:} światła, termostaty, zawory, głośnik --- z walidacją i odrzuceniami\\[2pt]
+\textbf{Kontekst:} \texttt{context/time} (takt decyzji), \texttt{context/weather}\\[2pt]
+\textbf{Agenci:} \texttt{agents/heartbeat}, \texttt{agents/ack}\\[2pt]
+\textbf{Symulator:} \texttt{sim/control}, \texttt{sim/faults}, \texttt{sim/clock}, \texttt{sim/events}, \texttt{sim/ground\_truth/\{occupancy,thermal\}}}
+\end{block}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{Faza 3 [F3]}
+{\small
+Wilgotność, moc, CO$_2$, HVAC kuchni\\[2pt]
+\texttt{context/presence}, \texttt{occupants}, \texttt{habits}\\[2pt]
+\texttt{agents/intents}, \texttt{agents/proposals},\\ \texttt{agents/decisions}, \texttt{agents/conflicts}\\[2pt]
+\texttt{llm/*}, \texttt{metrics/*}, \texttt{sim/ground\_truth/intent}}
+\end{block}
+\vspace{0.1cm}
+{\small Każda zmiana kontraktu od tagu \texttt{faza-1} ma wpis w \texttt{CHANGELOG.md} (data, co, dlaczego). Wszystkie są addytywne --- wersja zostaje \texttt{v1}.}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 3. architektura
+\begin{frame}{Architektura fazy 2}
+\vspace{-0.15cm}
+\centering
+\begin{tikzpicture}[
+  font=\fontsize{7}{8.4}\selectfont,
+  box/.style={draw=hmline,rounded corners=2pt,align=center,inner sep=3pt,fill=hmsoft},
+  shared/.style={box,fill=hmlight,draw=hmacc,thick},
+  dark/.style={box,fill=hmink,text=white,draw=hmink},
+  gt/.style={box,fill=hmwarn!10,draw=hmwarn,thick},
+  arr/.style={-{Latex},hmmuted,thick},
+  lbl/.style={font=\fontsize{6.2}{7.4}\selectfont,text=hmmuted,align=center},
+]
+\node[box,minimum width=3.2cm] (cfg) at (0,2.35) {\texttt{config/demo.yaml}\\seed, scenariusz, zakłócenia};
+\node[shared,minimum width=5.4cm,minimum height=1.55cm] (sim) at (0,0.75) {\textbf{Symulator} (\texttt{homemind/sim})\\świat: termika RC, pogoda, obecność, okna\\zakłócenia $\to$ czujniki \quad walidacja \texttt{/cmd} $\to$ \texttt{/state}\\zegar symulacji, lockstep z agentami};
+\node[gt,minimum width=3.0cm] (gt) at (5.7,0.75) {\textbf{Ground truth}\\\texttt{runs/<run\_id>/}\\\texttt{ground\_truth.jsonl}};
+\node[dark,minimum width=7.9cm,text width=7.7cm] (mq) at (0.55,-0.75) {Broker MQTT (Mosquitto) --- konta i ACL: konto \texttt{agent} nie dostaje nic z \texttt{sim/*}};
+\node[box,minimum width=3.4cm] (ag) at (-2.4,-2.2) {\textbf{agent.simple}\\reguły światła i ogrzewania\\(w fazie 3: MAS klasyczny i LLM)};
+\node[box,minimum width=3.4cm] (viz) at (1.9,-2.2) {\textbf{Wizualizator} (\texttt{homemind/viz})\\czujniki vs.\ GT, zakłócenia,\\strumień akcji i odrzuceń};
+\node[box,minimum width=2.6cm] (ev) at (5.7,-2.2) {\textbf{Ewaluacja} (\texttt{eval/})\\3 przebiegi, podsumowanie,\\powtarzalność, izolacja};
+\draw[arr] (cfg) -- (sim);
+\draw[arr] (sim) -- node[lbl,above]{zapis} (gt);
+\draw[arr,<->] (sim) -- node[lbl,right]{\texttt{sensors/*}, \texttt{context/*}, \texttt{/state} \ $\downarrow$ \quad \texttt{/cmd}, \texttt{sim/faults} \ $\uparrow$} (sim.south |- mq.north);
+\draw[arr,<->] (ag.north) -- node[lbl,left]{czujniki, takt\\\texttt{/cmd}, \texttt{ack}} (ag.north |- mq.south);
+\draw[arr,<->] (viz.north) -- node[lbl,left]{\texttt{\#}\\\texttt{sim/faults}} (viz.north |- mq.south);
+\draw[arr] (gt.south) -- node[lbl,right]{odczyt\\po przebiegu} (ev.north);
+\end{tikzpicture}
+\vspace{0.1cm}
+
+{\small Każdy komponent to osobny proces / kontener. Agent \textbf{nie ma} dostępu do katalogu \texttt{runs/} ani do tematów \texttt{sim/*}.}
+\end{frame}
+
+% ---------------------------------------------------------------- 4. symulator i walidacja
+\begin{frame}[t,fragile]{Symulator: model świata i walidacja akcji}
+\vspace{-0.15cm}
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+{\small\bfseries Model świata} {\sm(zgodnie z fazą 1)}\par
+\vspace{0.04cm}
+{\sm
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item 5 stref + \texttt{outdoor}; termika RC 1R1C ze sprzężeniem przez korytarz, grzanie = termostat $\times$ zawór, okno otwarte $\Rightarrow$ $6\times$ większe straty
+\item pogoda zimowa: sinus dobowy + fronty, zachmurzenie, nasłonecznienie
+\item obecność: łańcuch Markowa (pora dnia) + skrypt S1: Anna wychodzi ok.\ 7:35, Bartek śpi
+\item czujniki z częstotliwościami z kontraktu; obecność z~\texttt{confidence}
+\end{itemize}}
+\vspace{0.06cm}
+{\small\bfseries Symulator nie ufa agentom.} {\sm Każde \texttt{/cmd}: JSON $\to$ temat i urządzenie $\to$ koperta $\to$ zgodność z tematem $\to$ termin $\to$ typy, zakresy, kroki. Odpowiedź zawsze na \texttt{/state}; stan bez zmian przy odrzuceniu. Ostatnia linia obrony przed błędami LLM w fazie 4.}
+\end{column}
+\begin{column}{0.54\textwidth}
+{\smm
+\begin{tabularx}{\textwidth}{@{}>{\ttfamily}p{2.4cm}X@{}}
+\toprule
+\normalfont\textbf{reason} & \textbf{Kiedy} \\
+\midrule
+invalid\_json & ładunek nie jest obiektem JSON \\
+schema\_violation & brak pola koperty, zły typ, pusty \texttt{params} \\
+unknown\_device & spoza katalogu §4.1 albo [F3] \\
+unsupported\_param & np.\ \texttt{color\_temp} dla łazienki \\
+invalid\_value & zły typ, \texttt{mode: "turbo"} \\
+range\_violation & np.\ \texttt{setpoint\_c: 35} \\
+step\_violation & np.\ \texttt{setpoint\_c: 21.3} (krok 0,5) \\
+actuator\_failed & awaria aktuatora (zakłócenie) \\
+\multicolumn{2}{@{}l}{\normalfont + \texttt{house\_mismatch}, \texttt{topic\_mismatch}, \texttt{unauthorized\_source}, \texttt{deadline\_expired}} \\
+\bottomrule
+\end{tabularx}}
+\vspace{0.04cm}
+{\fontsize{6}{7}\selectfont
+\begin{verbatim}
+{"device_id": "th.living.01", "corr_id": "bbbb...",
+ "accepted": false, "reason": "range_violation",
+ "detail": "setpoint_c=35.0 poza zakresem 10…30",
+ "state": {"mode": "heat", "setpoint_c": 21.0, ...}}
+\end{verbatim}}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 5. zakłócenia
+\begin{frame}[t,fragile]{Zakłócenia z konfiguracji --- bez zmiany kodu}
+\vspace{-0.15cm}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+{\sm
+\begin{tabularx}{\textwidth}{@{}>{\ttfamily\raggedright\arraybackslash}p{2.2cm}X@{}}
+\toprule
+\normalfont\textbf{type} & \textbf{Parametry i efekt} \\
+\midrule
+gaussian\_noise & \texttt{sigma}: szum $\mathcal{N}(0,\sigma^2)$ na wartości \\
+delay & \texttt{delay\_ms} $\pm$ \texttt{jitter\_ms} w czasie symulacji; pole \texttt{delay\_ms} \\
+drop & \texttt{p\_drop}: próbka nie jest publikowana \\
+sensor\_fail & \texttt{offline} (\texttt{quality: failed}), \texttt{stuck}, \texttt{bias} \\
+actuator\_fail & \texttt{offline} / \texttt{stuck}: \texttt{/cmd} $\to$ \texttt{actuator\_failed} \\
+\bottomrule
+\end{tabularx}}
+\vspace{0.12cm}
+
+{\sm Każdy wpis: \texttt{enabled}, \texttt{device\_ids} (wzorce, np.\ \texttt{temp.*}), \texttt{params}, opcjonalne okno \texttt{from}/\texttt{until} (czas lokalny). W demo włączone: S4 (drop przedpokoju, opóźnienie i szum temperatur) i S5 (zawór sypialni 08:00--08:20).\par
+\vspace{0.08cm}
+\textbf{Na żywo:} przycisk w wizualizatorze $\to$ \texttt{sim/faults} $\to$ wpis \texttt{fault} w logu GT z czasem symulacji.}
+\end{column}
+\begin{column}{0.46\textwidth}
+{\fontsize{6.6}{7.8}\selectfont
+\begin{verbatim}
+# config/demo.yaml
+run:
+  seed: 42
+  start_local: "2026-12-07T06:30:00"
+  decision_period_s: 10
+faults:
+  - id: s4-drop-hallway
+    type: drop
+    enabled: true
+    device_ids: [pir.hallway.01,
+                 occ.hallway.01]
+    params: {p_drop: 0.4}
+  - id: s5-valve-stuck
+    type: actuator_fail
+    enabled: true
+    device_ids: [valve.bedroom.01]
+    params: {mode: stuck}
+    from: "08:00"
+    until: "08:20"
+\end{verbatim}}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 6. powtarzalność
+\begin{frame}{Powtarzalność: seed + zegar symulacji + lockstep}
+\vspace{-0.1cm}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+{\sm
+\begin{itemize}\setlength{\itemsep}{2pt}
+\item \textbf{Zegar symulacji}, nie systemowy: krok fizyki 1\,s, prędkość 1--120$\times$ albo ,,najszybciej'' (2\,h symulacji $\approx$ 8\,s).
+\item \textbf{Osobne strumienie losowości} z seeda: pogoda, ludzie, czujniki, zakłócenia, skrypt. Włączenie zakłócenia nie zmienia pogody.
+\item \textbf{Lockstep z agentem:} \texttt{context/time} co 10\,s symulacji to moment decyzji; symulator czeka na \texttt{agents/ack} i wykonuje polecenia w stałej kolejności. Agent w pętli nie psuje powtarzalności.
+\item Ta sama kadencja decyzji dla obu wariantów MAS --- uczciwe porównanie (uwaga po fazie 1).
+\end{itemize}}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+\begin{tikzpicture}[font=\fontsize{6.6}{8}\selectfont, arr/.style={-{Latex},thick}]
+\node[draw=hmacc,fill=hmlight,rounded corners=2pt,minimum width=1.6cm] (s) at (0,0) {symulator};
+\node[draw=hmline,fill=hmsoft,rounded corners=2pt,minimum width=1.6cm] (a) at (3.6,0) {agent};
+\draw[hmline] (s.south) -- ++(0,-3.05); \draw[hmline] (a.south) -- ++(0,-3.05);
+\draw[arr,hmmuted] (0,-0.85) -- node[above]{\texttt{sensors/*} (takt $t$)} (3.6,-0.85);
+\draw[arr,hmacc] (0,-1.35) -- node[above]{\texttt{context/time} \{tick: $t$\}} (3.6,-1.35);
+\draw[arr,hmink] (3.6,-1.9) -- node[above]{\texttt{/cmd} $\times n$} (0,-1.9);
+\draw[arr,hmink] (3.6,-2.4) -- node[above]{\texttt{agents/ack} \{tick: $t$, cmds: $n$\}} (0,-2.4);
+\node[anchor=east,align=right,text=hmacc] at (-0.1,-2.85) {wykonaj $n$ poleceń,\\dopiero wtedy $t+1$};
+\end{tikzpicture}
+\vspace{0.15cm}
+\begin{block}{Sprawdzenie}
+{\sm \texttt{eval/check\_repro.py A B}: logi GT porównane linia po linii (bez \texttt{wall\_ts}).\\
+Seed 1 dwa razy: \textbf{IDENTYCZNE, 271 rekordów} --- także Docker (Python 3.12) vs.\ lokalnie (3.13). Sprawdzane w CI przy każdym PR.}
+\end{block}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 7. ground truth
+\begin{frame}[t]{Log prawdziwego stanu --- oddzielony od agentów}
+\vspace{-0.12cm}
+\begin{columns}[T]
+\begin{column}{0.54\textwidth}
+{\small \texttt{runs/<run\_id>/ground\_truth.jsonl} --- jedna linia JSON na rekord: \texttt{seq}, \texttt{sim\_ts}, \texttt{wall\_ts}, \texttt{kind}.}
+\vspace{0.06cm}
+
+{\sm
+\begin{tabularx}{\textwidth}{@{}>{\ttfamily}p{1.6cm}X@{}}
+\toprule
+\normalfont\textbf{kind} & \textbf{Zawartość} \\
+\midrule
+snapshot & co 60\,s: temperatury, moc grzania, energia, lux, kto gdzie jest (i czy śpi), okna, stany aktuatorów, pogoda, aktywne zakłócenia \\
+event & skrypt scenariusza, ruch mieszkańców \\
+fault & włączenie / wyłączenie zakłócenia (config albo MQTT) \\
+action & każde \texttt{/cmd}: parametry, \texttt{accepted}, \texttt{reason}, stan po \\
+run\_start/end & seed, skrót konfiguracji, liczniki \\
+\bottomrule
+\end{tabularx}}
+\vspace{0.05cm}
+{\sm Z tego logu liczymy metryki (H1--H3 w fazie 5).}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{Jak agenci są odcięci}
+{\sm
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item plik tylko w katalogu symulatora; w Dockerze \texttt{runs/} montowany wyłącznie do \texttt{sim}
+\item broker z kontami i ACL: \texttt{agent} czyta tylko \texttt{sensors/*}, \texttt{context/*}, \texttt{/state}, \texttt{agents/*}
+\item połączenia anonimowe odrzucane
+\end{itemize}}
+\end{block}
+\vspace{0.08cm}
+{\fontsize{6.4}{7.8}\selectfont\ttfamily
+\colorbox{hmsoft}{\parbox{0.95\linewidth}{\$ python eval/check\_isolation.py\\
+konto 'agent' odebrało: sim/* = 0, sensors/* = 302\\
+OK: agent nie widzi ground truth}}}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 8. wizualizator
+\begin{frame}{Wstępny wizualizator na żywo}
+\vspace{-0.2cm}
+\begin{columns}[c]
+\begin{column}{0.70\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=0.84\textheight,keepaspectratio]{wizualizator.png}
+\end{column}
+\begin{column}{0.29\textwidth}
+{\sm
+\begin{itemize}\setlength{\itemsep}{2pt}
+\item karta strefy: odczyt czujnika (to widzi agent) obok prawdy symulatora (GT)
+\item pomarańczowe etykiety: aktywne zakłócenia; opóźnienie próbki, \texttt{quality}
+\item wykres: punkty z czujników vs.\ linia GT --- widać szum i opóźnienie
+\item strumień: \texttt{\ensuremath{\checkmark}} przyjęte i \textbf{\color{hmwarn}odrzucone} akcje agenta z powodem
+\item przyciski: zakłócenia na żywo, pauza, prędkość, restart z seedem
+\end{itemize}
+\vspace{0.06cm}
+Serwer SSE + jedna strona HTML, bez bibliotek i CDN. Steruje tylko \texttt{sim/control} i \texttt{sim/faults}, nigdy \texttt{/cmd}.}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 9. wyniki
+\begin{frame}[t]{Prosty agent end-to-end --- 3 przebiegi}
+\vspace{-0.12cm}
+{\sm \textbf{agent.simple} (narzędzie fazy 2, nie MAS): światło przy obecności i małym natężeniu, gaszenie 5\,min po ostatnim wykryciu; setpoint komfort/eco wg obecności; grzanie wyłączone przy otwartym oknie; w 5\,\% taktów \textbf{celowo błędne polecenie}. Scenariusz S1 + zakłócenia S4/S5, 2\,h symulacji.}
+\vspace{0.1cm}
+
+{\sm
+\begin{tabularx}{\textwidth}{@{}l>{\centering\arraybackslash}X>{\centering\arraybackslash}X>{\centering\arraybackslash}X>{\centering\arraybackslash}X>{\centering\arraybackslash}X>{\centering\arraybackslash}X@{}}
+\toprule
+\textbf{Seed} & \textbf{Energia grzania} & \textbf{Minuty poza komfortem} & \textbf{Światło w pustej strefie} & \textbf{Polecenia przyjęte / odrzucone} & \textbf{Zgubione próbki} & \textbf{Timeouty lockstep} \\
+\midrule
+1 & 2,68 kWh & 45,5\,\% & 74 min & 49 / 48 & 1591 & 0 \\
+2 & 2,52 kWh & 44,6\,\% & 66 min & 49 / 44 & 1574 & 0 \\
+3 & 3,27 kWh & 39,5\,\% & 133 min & 85 / 40 & 1550 & 0 \\
+\midrule
+\textbf{średnio} & \textbf{2,82 $\pm$ 0,39} & \textbf{43,2 $\pm$ 3,2\,\%} & \textbf{91 $\pm$ 37} & 61 / 44 & 1572 & 0 \\
+\bottomrule
+\end{tabularx}}
+\vspace{0.12cm}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+{\sm \textbf{Odrzucenia:} 9 na przebieg to \texttt{actuator\_failed} (zawór sypialni zablokowany przy otwartym oknie), reszta to celowo błędne polecenia: \texttt{invalid\_json}, \texttt{unknown\_device}, \texttt{range\_violation}, \texttt{step\_violation}, \ldots{} Żadne nie zmieniło stanu świata.}
+\end{column}
+\begin{column}{0.48\textwidth}
+{\sm \textbf{Linia bazowa:} słaby komfort i światło w pustych strefach to wynik prymitywnych reguł (kuchnia bez grzania, 5\,min podtrzymania przy gubionych próbkach). To punkt odniesienia dla MAS w fazach 3--4 (H3: $-10\,\%$ energii przy $\le +5$\,pp naruszeń).}
+\end{column}
+\end{columns}
+\vspace{0.06cm}
+{\smm Pełne wyniki: \texttt{runs/faza-2/summary.md}; uruchomienie: \texttt{python eval/run\_batch.py --repro} albo \texttt{docker compose run --rm batch}.}
+\end{frame}
+
+% ---------------------------------------------------------------- 10. uwagi po fazie 1
+\begin{frame}[t]{Uwagi po fazie 1 --- co zrobiliśmy}
+\vspace{-0.1cm}
+{\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.0cm}X@{}}
+\toprule
+\textbf{Uwaga} & \textbf{Realizacja w repozytorium} \\
+\midrule
+Rola LLM musi być konkretna & \texttt{docs/llm.md}: LLM zwraca propozycję w ustalonym JSON $\to$ parser schematu $\to$ deterministyczny \texttt{agent.guardian} (te same reguły co w wariancie klasycznym) $\to$ walidacja w symulatorze. Zły JSON, brak odpowiedzi, timeout 2\,s $\Rightarrow$ fallback na reguły, licznik \texttt{llm\_fallback\_count}. \\
+\addlinespace
+Uczciwe porównanie & te same czujniki i akcje; \textbf{ta sama kadencja decyzji} --- takt \texttt{context/time} co 10\,s dla obu wariantów, wymuszony przez lockstep \\
+\addlinespace
+Kontrakt jest umową & \texttt{CHANGELOG.md}: 10 wpisów (data, co, dlaczego) dla każdej zmiany od \texttt{faza-1}; CI przy każdym PR \\
+\addlinespace
+Mniej, ale działające & oznaczenia [F2] / [F3] w kontrakcie (§0) \\
+\addlinespace
+Deklaracja AI & README: narzędzia, do czego, kto; commity z opisem użycia AI \\
+\addlinespace
+Źródła & README, sekcja ,,Źródła'': odnośniki do rozwiązań porównywanych w fazie 1 \\
+\addlinespace
+Decyzje & \texttt{docs/adr/}: 8 krótkich ADR (faza 1: 0001--0003, faza 2: 0004--0008) \\
+\bottomrule
+\end{tabularx}}
+\end{frame}
+
+% ---------------------------------------------------------------- 11. demo i plan
+\begin{frame}{Demo i plan na fazę 3}
+\vspace{-0.1cm}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\begin{block}{Demo (ok.\ 10 min)}
+{\sm
+\begin{enumerate}\setlength{\itemsep}{2pt}
+\item \texttt{docker compose up --build} na czystym klonie
+\item wizualizator: czujniki vs.\ GT, zakłócenia z konfiguracji
+\item akcja agenta: światło i setpoint; odrzucenia z powodem
+\item \textbf{zakłócenie na żywo}: awaria czujników salonu / szum temperatur
+\item \textbf{ten sam seed ponownie} $\to$ \texttt{check\_repro.py}: IDENTYCZNE
+\end{enumerate}}
+\end{block}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{Faza 3}
+{\sm
+\begin{itemize}\setlength{\itemsep}{2pt}
+\item agenci z kontraktu §6 zamiast \texttt{agent.simple}: context, lighting, climate, voice, habits, coordinator, \textbf{guardian}
+\item tematy [F3]: \texttt{agents/*}, \texttt{context/presence|occupants|habits}, metryki
+\item scenariusze S2 (polecenia) i S3 (7 dni nawyków) jako nowe pliki \texttt{config/}
+\item wizualizator: przełącznik wariantu, metryki wobec progów H1--H3
+\end{itemize}}
+\end{block}
+\end{column}
+\end{columns}
+\vspace{0.3cm}
+\centering{\large\bfseries Pytania?}
+\end{frame}
+
+\end{document}

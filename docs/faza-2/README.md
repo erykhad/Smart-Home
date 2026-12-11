@@ -2,6 +2,8 @@
 
 Termin: 12.12.2026, 23:59 · demo: 14.12.2026 · oceniany stan: tag `faza-2`. Instrukcje uruchomienia są w głównym [README](../../README.md); tu jest przegląd tego, co powstało, w odniesieniu do wymagań i rubryki.
 
+Prezentacja na demo (11 slajdów): [`prezentacja.pdf`](prezentacja.pdf) (źródło: [`prezentacja.tex`](prezentacja.tex), kompilacja: `xelatex prezentacja.tex` dwa razy, jak w fazie 1).
+
 ![Wizualizator: czujniki vs. prawda symulatora, aktywne zakłócenia, odrzucone akcje agenta](wizualizator.png)
 
 _Na zrzucie: zakłócenia z konfiguracji (`drop`, `delay`, `gaussian_noise`) i awaria czujników salonu włączona na żywo (`sensor_fail`, origin `mqtt`). W strumieniu widać akcje agenta: przyjęte (`✓`) i odrzucone przez symulator (`✗ range_violation`, `✗ unsupported_param`)._
