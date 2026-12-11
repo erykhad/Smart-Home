@@ -8,17 +8,7 @@ Zespół: Eryk Hadała (symulator), Tomasz Kurcoń (klasyczny MAS), Mateusz Świ
 
 **Działa w fazie 2** (oznaczenia **[F2]** w [`contracts/api.md`](contracts/api.md), §0): czujniki `temperature`, `illuminance`, `motion`, `occupancy`, `contact`, `voice_text`; aktuatory `light`, `thermostat`, `valve`, `speaker` (z walidacją i odrzuceniami); `context/time`, `context/weather`; `agents/heartbeat`, `agents/ack`; `sim/control`, `sim/faults`, `sim/clock`, `sim/events`, `sim/ground_truth/{occupancy,thermal}`. Pozostałe tematy (wilgotność, moc, CO₂, HVAC, `context/presence|occupants|habits`, `agents/intents|proposals|decisions|conflicts`, `llm/*`, `metrics/*`) są oznaczone [F3].
 
-| Wymaganie | Gdzie |
-|---|---|
-| Symulator zgodny z kontraktem, walidacja i odrzucenia | [`homemind/sim/`](homemind/sim), [`homemind/validation.py`](homemind/validation.py), kontrakt §4.6 |
-| Zakłócenia z konfiguracji (5 rodzajów) | [`config/demo.yaml`](config/demo.yaml) → `faults`, [`homemind/sim/faults.py`](homemind/sim/faults.py) |
-| Powtarzalność (seed + zegar symulacji) | [ADR 0004](docs/adr/0004-zegar-symulacji.md), [ADR 0005](docs/adr/0005-lockstep.md), [`eval/check_repro.py`](eval/check_repro.py), [`runs/faza-2/repro_check.txt`](runs/faza-2/repro_check.txt) |
-| Log ground truth oddzielony od agentów | `runs/<run_id>/ground_truth.jsonl` (kontrakt §8.7), ACL [`mosquitto/acl`](mosquitto/acl), [`eval/check_isolation.py`](eval/check_isolation.py) |
-| Wizualizator na żywo | [`homemind/viz/`](homemind/viz) → http://localhost:8080 |
-| Prosty agent + 3 przebiegi + podsumowanie | [`homemind/agent/simple.py`](homemind/agent/simple.py), [`eval/run_batch.py`](eval/run_batch.py), [`eval/summarize.py`](eval/summarize.py), [`runs/faza-2/`](runs/faza-2) |
-| CHANGELOG kontraktu od `faza-1` | [`CHANGELOG.md`](CHANGELOG.md) |
-| Rola LLM w fazie 4 | [`docs/llm.md`](docs/llm.md) |
-| Decyzje architektoniczne | [`docs/adr/`](docs/adr) |
+Podsumowanie fazy (wymagania → pliki wg rubryki, wyniki, ograniczenia, zrzut wizualizatora): [`docs/faza-2/README.md`](docs/faza-2/README.md).
 
 ## Uruchomienie od zera
 
@@ -144,6 +134,7 @@ runs/faza-2/            wyniki 3 przebiegów (logi GT + podsumowanie)
 docs/llm.md             rola LLM w fazie 4
 docs/adr/               decyzje architektoniczne
 docs/faza-1/            faza 1: podsumowanie (README.md), prezentacja, szkic wizualizatora
+docs/faza-2/            faza 2: podsumowanie wg wymagań i rubryki, zrzut wizualizatora
 ```
 
 ## Deklaracja użycia narzędzi AI

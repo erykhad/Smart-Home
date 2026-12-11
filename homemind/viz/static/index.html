@@ -156,7 +156,9 @@ function render() {
     h += `<div class="big">${fmt(t && t.value)} °C</div>`;
     h += `<div class="row"><span>czujnik temp.</span><span>${badgeQ(t)}</span></div>`;
     h += `<div class="gt">GT: ${fmt(gtT,2)} °C · grzanie ${fmt(gtP,0)} W</div>`;
-    h += `<div class="row"><span>obecność (czujnik)</span><span>${occ ? (occ.value ? "<b>tak</b>" : "nie")+" ("+fmt(occ.confidence,2)+")" : "—"} ${pir && pir.value ? "· ruch" : ""}</span></div>`;
+    const occTxt = !occ ? "—" : (occ.quality === "failed" ? '<span class="pill bad">awaria czujnika</span>'
+                   : (occ.value ? "<b>tak</b>" : "nie") + " (" + fmt(occ.confidence,2) + ")");
+    h += `<div class="row"><span>obecność (czujnik)</span><span>${occTxt} ${pir && pir.value ? "· ruch" : ""}</span></div>`;
     h += `<div class="gt">GT obecni: ${gtOcc.map(r=>r.replace("res.","")).join(", ") || "nikt"}</div>`;
     if (lux) h += `<div class="row"><span>natężenie</span><span>${fmt(lux.value,0)} lx</span></div>`;
     for (const l of lights) {
