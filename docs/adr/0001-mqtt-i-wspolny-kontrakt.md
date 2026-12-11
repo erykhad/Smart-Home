@@ -1,4 +1,4 @@
-# ADR 0006: MQTT + JSON i jeden kontrakt dla wszystkich komponentów
+# ADR 0001: MQTT + JSON i jeden kontrakt dla wszystkich komponentów
 
 - **Status:** przyjęta (2026-12-05, faza 1; spisana w fazie 2)
 

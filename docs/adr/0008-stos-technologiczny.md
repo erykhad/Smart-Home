@@ -1,4 +1,4 @@
-# ADR 0005: Python + paho-mqtt + Mosquitto, wizualizator bez frameworka
+# ADR 0008: Python + paho-mqtt + Mosquitto, wizualizator bez frameworka
 
 - **Status:** przyjęta (2026-12-11, faza 2)
 

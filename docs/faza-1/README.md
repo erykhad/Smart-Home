@@ -1,6 +1,6 @@
 # Faza 1 — umowa projektu (podsumowanie)
 
-Tekstowa wersja prezentacji fazy 1 (7.12.2026, tag `faza-1`). Źródło prawdy dla szczegółów: [`prezentacja.pdf`](prezentacja.pdf) (źródło LaTeX: [`prezentacja.tex`](prezentacja.tex)) i kontrakt [`contracts/api.md`](../../contracts/api.md). Decyzje z fazy 1 są też spisane jako ADR: [0006](../adr/0006-mqtt-i-wspolny-kontrakt.md), [0007](../adr/0007-identyczne-io-obu-wariantow.md), [0008](../adr/0008-guardian-bez-llm.md).
+Tekstowa wersja prezentacji fazy 1 (7.12.2026, tag `faza-1`). Źródło prawdy dla szczegółów: [`prezentacja.pdf`](prezentacja.pdf) (źródło LaTeX: [`prezentacja.tex`](prezentacja.tex)) i kontrakt [`contracts/api.md`](../../contracts/api.md). Decyzje z fazy 1 są też spisane jako ADR: [0001](../adr/0001-mqtt-i-wspolny-kontrakt.md), [0002](../adr/0002-identyczne-io-obu-wariantow.md), [0003](../adr/0003-guardian-bez-llm.md).
 
 ## Temat i problem
 

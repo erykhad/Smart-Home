@@ -1,4 +1,4 @@
-# ADR 0004: Symulator waliduje każde `/cmd` niezależnie od guardiana
+# ADR 0007: Symulator waliduje każde `/cmd` niezależnie od guardiana
 
 - **Status:** przyjęta (2026-12-11, faza 2)
 

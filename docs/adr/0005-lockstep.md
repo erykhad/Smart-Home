@@ -1,4 +1,4 @@
-# ADR 0002: Tryb lockstep — takt decyzji i potwierdzenie agenta
+# ADR 0005: Tryb lockstep — takt decyzji i potwierdzenie agenta
 
 - **Status:** przyjęta (2026-12-11, faza 2)
 

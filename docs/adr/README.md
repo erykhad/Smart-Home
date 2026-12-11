@@ -1,14 +1,14 @@
 # Architecture Decision Records (ADR)
 
-Krótkie zapisy decyzji architektonicznych: kontekst → decyzja → konsekwencje. Nowa decyzja = nowy plik `NNNN-tytul.md` (numeracja rosnąca). ADR 0006–0008 to decyzje z fazy 1 spisane retrospektywnie. Decyzji się nie edytuje; zmianę zapisuje się nowym ADR ze statusem „zastępuje NNNN”.
+Krótkie zapisy decyzji architektonicznych: kontekst → decyzja → konsekwencje. Nowa decyzja = nowy plik `NNNN-tytul.md` (numeracja rosnąca). ADR 0001–0003 to decyzje z fazy 1 (spisane retrospektywnie w fazie 2), ADR 0004–0008 — decyzje fazy 2. Decyzji się nie edytuje; zmianę zapisuje się nowym ADR ze statusem „zastępuje NNNN”.
 
-| ADR | Decyzja | Status |
-|---|---|---|
-| [0001](0001-zegar-symulacji.md) | Zegar symulacji i osobne strumienie RNG z seeda | przyjęta |
-| [0002](0002-lockstep.md) | Tryb lockstep: takt decyzji + potwierdzenie agenta | przyjęta |
-| [0003](0003-izolacja-ground-truth.md) | Izolacja ground truth: plik w katalogu symulatora + ACL brokera | przyjęta |
-| [0004](0004-walidacja-w-symulatorze.md) | Symulator waliduje każde `/cmd` niezależnie od guardiana | przyjęta |
-| [0005](0005-stos-technologiczny.md) | Python + paho-mqtt + Mosquitto, wizualizator bez frameworka | przyjęta |
-| [0006](0006-mqtt-i-wspolny-kontrakt.md) | MQTT + JSON i jeden kontrakt dla wszystkich komponentów (faza 1) | przyjęta |
-| [0007](0007-identyczne-io-obu-wariantow.md) | Identyczne wejścia i wyjścia obu wariantów MAS (faza 1) | przyjęta |
-| [0008](0008-guardian-bez-llm.md) | Guardian zawsze deterministyczny, LLM nie publikuje na `/cmd` (faza 1) | przyjęta |
+| ADR | Decyzja | Faza | Status |
+|---|---|---|---|
+| [0001](0001-mqtt-i-wspolny-kontrakt.md) | MQTT + JSON i jeden kontrakt dla wszystkich komponentów | 1 | przyjęta |
+| [0002](0002-identyczne-io-obu-wariantow.md) | Identyczne wejścia i wyjścia obu wariantów MAS | 1 | przyjęta |
+| [0003](0003-guardian-bez-llm.md) | Guardian zawsze deterministyczny, LLM nie publikuje na `/cmd` | 1 | przyjęta |
+| [0004](0004-zegar-symulacji.md) | Zegar symulacji i osobne strumienie RNG z seeda | 2 | przyjęta |
+| [0005](0005-lockstep.md) | Tryb lockstep: takt decyzji + potwierdzenie agenta | 2 | przyjęta |
+| [0006](0006-izolacja-ground-truth.md) | Izolacja ground truth: plik w katalogu symulatora + ACL brokera | 2 | przyjęta |
+| [0007](0007-walidacja-w-symulatorze.md) | Symulator waliduje każde `/cmd` niezależnie od guardiana | 2 | przyjęta |
+| [0008](0008-stos-technologiczny.md) | Python + paho-mqtt + Mosquitto, wizualizator bez frameworka | 2 | przyjęta |

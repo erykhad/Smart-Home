@@ -25,7 +25,7 @@ Format wpisu: `### RRRR-MM-DD — sekcja kontraktu`, potem **Co** i **Dlaczego**
 
 ### 2026-12-11 — §6.6 `agents/ack/{agent_id}` (nowy temat)
 - **Co:** potwierdzenie obsłużenia taktu (`tick`, `cmds`) dla trybu lockstep symulatora.
-- **Dlaczego:** wymaganie powtarzalności (ten sam seed ⇒ identyczny log GT) przy agencie w pętli. Bez synchronizacji moment dotarcia polecenia zależałby od obciążenia maszyny. Uzasadnienie: `docs/adr/0002-lockstep.md`.
+- **Dlaczego:** wymaganie powtarzalności (ten sam seed ⇒ identyczny log GT) przy agencie w pętli. Bez synchronizacji moment dotarcia polecenia zależałby od obciążenia maszyny. Uzasadnienie: `docs/adr/0005-lockstep.md`.
 
 ### 2026-12-11 — §6.1 / §10: symulator subskrybuje heartbeat agentów
 - **Co:** symulator słucha `agents/heartbeat/+`, żeby wiedzieć, na których agentów lockstep czeka (agent offline nie blokuje symulacji). Dodany wiersz `agent.simple` w tabeli subskrypcji.

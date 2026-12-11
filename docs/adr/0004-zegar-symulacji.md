@@ -1,4 +1,4 @@
-# ADR 0001: Zegar symulacji i osobne strumienie RNG z seeda
+# ADR 0004: Zegar symulacji i osobne strumienie RNG z seeda
 
 - **Status:** przyjęta (2026-12-11, faza 2)
 

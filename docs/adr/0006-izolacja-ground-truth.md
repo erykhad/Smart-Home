@@ -1,4 +1,4 @@
-# ADR 0003: Izolacja ground truth — plik w katalogu symulatora + ACL brokera
+# ADR 0006: Izolacja ground truth — plik w katalogu symulatora + ACL brokera
 
 - **Status:** przyjęta (2026-12-11, faza 2)
 

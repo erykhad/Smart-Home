@@ -12,7 +12,7 @@ Zespół: Eryk Hadała (symulator), Tomasz Kurcoń (klasyczny MAS), Mateusz Świ
 |---|---|
 | Symulator zgodny z kontraktem, walidacja i odrzucenia | [`homemind/sim/`](homemind/sim), [`homemind/validation.py`](homemind/validation.py), kontrakt §4.6 |
 | Zakłócenia z konfiguracji (5 rodzajów) | [`config/demo.yaml`](config/demo.yaml) → `faults`, [`homemind/sim/faults.py`](homemind/sim/faults.py) |
-| Powtarzalność (seed + zegar symulacji) | [ADR 0001](docs/adr/0001-zegar-symulacji.md), [ADR 0002](docs/adr/0002-lockstep.md), [`eval/check_repro.py`](eval/check_repro.py), [`runs/faza-2/repro_check.txt`](runs/faza-2/repro_check.txt) |
+| Powtarzalność (seed + zegar symulacji) | [ADR 0004](docs/adr/0004-zegar-symulacji.md), [ADR 0005](docs/adr/0005-lockstep.md), [`eval/check_repro.py`](eval/check_repro.py), [`runs/faza-2/repro_check.txt`](runs/faza-2/repro_check.txt) |
 | Log ground truth oddzielony od agentów | `runs/<run_id>/ground_truth.jsonl` (kontrakt §8.7), ACL [`mosquitto/acl`](mosquitto/acl), [`eval/check_isolation.py`](eval/check_isolation.py) |
 | Wizualizator na żywo | [`homemind/viz/`](homemind/viz) → http://localhost:8080 |
 | Prosty agent + 3 przebiegi + podsumowanie | [`homemind/agent/simple.py`](homemind/agent/simple.py), [`eval/run_batch.py`](eval/run_batch.py), [`eval/summarize.py`](eval/summarize.py), [`runs/faza-2/`](runs/faza-2) |
@@ -54,7 +54,7 @@ Pojedyncze komponenty (np. do debugowania): `scripts/mosquitto_local.sh`, `pytho
 2. Na kartach stref widać odczyty czujników (to, co widzi agent) obok prawdy symulatora (GT). Zakłócenia z konfiguracji są widoczne od startu: pomarańczowe etykiety `drop` / `delay` / `gaussian_noise`, opóźnienie próbki (`+2,0 s`) i rozrzut punktów względem linii GT na wykresie.
 3. **Akcja agenta:** gdy Anna wchodzi do strefy, agent włącza światło i podnosi setpoint — karta miga, w strumieniu jest `✓ przyjęte`. Agent co jakiś czas wysyła celowo błędne polecenie (`--chaos`), a symulator odpowiada `✗ ODRZUCONE range_violation` / `invalid_json` / `unknown_device`.
 4. **Zakłócenie na żywo:** w panelu „Włącz na żywo” kliknij np. „Awaria czujników salonu (offline)” albo „Szum temperatur σ = 1,5 °C”. Zakłócenie pojawia się w „Zakłócenia aktywne”, w strumieniu (`fault_activated`) i na karcie strefy (`failed`, rozrzut punktów). „wyłącz” je zdejmuje. O 08:00–08:20 działa awaria zaworu sypialni z konfiguracji: przy otwartym oknie agent próbuje zamknąć zawór i dostaje `actuator_failed`.
-5. **Powtórzenie z tym samym seedem:** wpisz seed (np. 42) i „Start od nowa z seedem”. Nowy przebieg trafia do osobnego katalogu (`runs/s4-classic-seed42-r2/`). Porównanie: `python eval/check_repro.py runs/s4-classic-seed42/ground_truth.jsonl runs/s4-classic-seed42-r2/ground_truth.jsonl` (identyczność jest gwarantowana dla przebiegów bez ręcznie włączanych zakłóceń — moment kliknięcia nie jest powtarzalny, patrz ADR 0001). Szybciej: `docker compose run --rm batch` (3 seedy + test powtarzalności w ~1 min).
+5. **Powtórzenie z tym samym seedem:** wpisz seed (np. 42) i „Start od nowa z seedem”. Nowy przebieg trafia do osobnego katalogu (`runs/s4-classic-seed42-r2/`). Porównanie: `python eval/check_repro.py runs/s4-classic-seed42/ground_truth.jsonl runs/s4-classic-seed42-r2/ground_truth.jsonl` (identyczność jest gwarantowana dla przebiegów bez ręcznie włączanych zakłóceń — moment kliknięcia nie jest powtarzalny, patrz ADR 0004). Szybciej: `docker compose run --rm batch` (3 seedy + test powtarzalności w ~1 min).
 
 ## Zmiana seeda i zakłóceń (bez zmiany kodu)
 
