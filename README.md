@@ -139,7 +139,7 @@ mosquitto/              konfiguracja brokera, konta demonstracyjne, ACL
 runs/faza-2/            wyniki 3 przebiegów (logi GT + podsumowanie)
 docs/llm.md             rola LLM w fazie 4
 docs/adr/               decyzje architektoniczne
-docs/faza-1/            prezentacja i szkic wizualizatora z fazy 1
+docs/faza-1/            faza 1: podsumowanie (README.md), prezentacja, szkic wizualizatora
 ```
 
 ## Deklaracja użycia narzędzi AI
@@ -164,6 +164,7 @@ Biblioteki i narzędzia: [Eclipse Mosquitto](https://mosquitto.org/), [Eclipse P
 
 ## Faza 1
 
+- Podsumowanie fazy 1 w Markdownie (temat, scenariusze S1–S5, hipotezy H1–H3, model kontekstu i środowiska, architektura, ryzyka, role): [`docs/faza-1/README.md`](docs/faza-1/README.md)
 - Kontrakt MQTT/JSON: [`contracts/api.md`](contracts/api.md) (wersja `homemind.v1`)
 - Prezentacja (≤12 slajdów): [`docs/faza-1/prezentacja.pdf`](docs/faza-1/prezentacja.pdf) (źródło: `docs/faza-1/prezentacja.tex`)
 - Szkic wizualizatora: [`docs/faza-1/visualizer-mockup.png`](docs/faza-1/visualizer-mockup.png)
