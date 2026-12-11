@@ -1,0 +1,26 @@
+# ACL brokera HomeMind (faza 2).
+# Agenci decyzyjni NIE mają dostępu do sim/* (ground truth, zakłócenia, zegar symulatora).
+
+# symulator: wszystko w przestrzeni homemind/v1
+user sim
+topic readwrite homemind/v1/#
+
+# agenci (oba warianty MAS + prosty agent fazy 2): tylko czujniki, kontekst, stany, kanały agentów
+user agent
+topic read homemind/v1/+/sensors/#
+topic read homemind/v1/+/context/#
+topic read homemind/v1/+/actuators/+/+/+/state
+topic write homemind/v1/+/actuators/+/+/+/cmd
+topic readwrite homemind/v1/+/agents/#
+topic readwrite homemind/v1/+/llm/#
+topic write homemind/v1/+/commands/user
+
+# wizualizator: czyta wszystko (diagnostyka), steruje tylko sim/control i sim/faults
+user viz
+topic read homemind/v1/#
+topic write homemind/v1/+/sim/control
+topic write homemind/v1/+/sim/faults
+
+# ewaluacja: pełny dostęp (w tym ground truth)
+user eval
+topic readwrite homemind/v1/#

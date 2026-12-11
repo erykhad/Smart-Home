@@ -1,0 +1,6 @@
+.run/
+__pycache__/
+*.pyc
+.venv/
+runs/*
+!runs/faza-2/
