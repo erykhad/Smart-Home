@@ -15,6 +15,7 @@ Projekt: HomeMind (AGH, Obliczenia rozpowszechnione). Komunikacja i dokumentacja
 - Broker lokalny (konta + ACL jak w Dockerze): `scripts/mosquitto_local.sh`
 - Demo: `docker compose up --build` albo `scripts/demo.sh` → http://localhost:8080
 - 3 przebiegi + podsumowanie + test powtarzalności: `python eval/run_batch.py --repro`
+- CI (każdy PR, wymagane do merge'a): `.github/workflows/ci.yml` — joby `unit` i `e2e`. Zmiana wyników symulatora wymaga odświeżenia `runs/faza-2/` w tym samym PR.
 - Izolacja GT: `python eval/check_isolation.py` (przy działającym symulatorze)
 
 ## Mapa kodu
