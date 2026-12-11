@@ -77,14 +77,14 @@ Wyniki zapisane w repozytorium: [`runs/faza-2/summary.md`](runs/faza-2/summary.m
 
 | przebieg | seed | min | kWh grzania | naruszenia komfortu | światło w pustej strefie [min] | polecenia | przyjęte | odrzucone | powody odrzuceń | zgubione próbki | opóźnione próbki | timeouty lockstep |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| s4-classic-seed1 | 1 | 120 | 2.683 | 0.455 | 74 | 97 | 49 | 48 | actuator_failed: 9, invalid_json: 4, invalid_value: 8, range_violation: 3, step_violation: 7, unknown_device: 6, unsupported_param: 11 | 1591 | 3840 | 0 |
-| s4-classic-seed2 | 2 | 120 | 2.516 | 0.446 | 66 | 93 | 49 | 44 | actuator_failed: 9, invalid_json: 12, invalid_value: 5, range_violation: 5, step_violation: 6, unknown_device: 6, unsupported_param: 1 | 1574 | 3840 | 0 |
-| s4-classic-seed3 | 3 | 120 | 3.266 | 0.395 | 133 | 125 | 85 | 40 | actuator_failed: 9, invalid_json: 5, invalid_value: 4, range_violation: 7, step_violation: 5, unknown_device: 5, unsupported_param: 5 | 1550 | 3840 | 0 |
+| s4-classic-seed1 | 1 | 120 | 2.676 | 0.461 | 74 | 97 | 49 | 48 | actuator_failed: 9, invalid_json: 4, invalid_value: 8, range_violation: 3, step_violation: 7, unknown_device: 6, unsupported_param: 11 | 1591 | 3840 | 0 |
+| s4-classic-seed2 | 2 | 120 | 2.51 | 0.446 | 66 | 93 | 49 | 44 | actuator_failed: 9, invalid_json: 12, invalid_value: 5, range_violation: 5, step_violation: 6, unknown_device: 6, unsupported_param: 1 | 1574 | 3840 | 0 |
+| s4-classic-seed3 | 3 | 120 | 3.263 | 0.395 | 133 | 125 | 85 | 40 | actuator_failed: 9, invalid_json: 5, invalid_value: 4, range_violation: 7, step_violation: 5, unknown_device: 5, unsupported_param: 5 | 1550 | 3840 | 0 |
 
 **Średnia ± odchylenie (N = 3):**
 
-- `energy_heat_kwh`: 2.822 ± 0.394
-- `comfort_violation_ratio`: 0.432 ± 0.032
+- `energy_heat_kwh`: 2.816 ± 0.396
+- `comfort_violation_ratio`: 0.434 ± 0.035
 - `light_on_empty_min`: 91.000 ± 36.592
 - `cmd_total`: 105.000 ± 17.436
 - `cmd_accepted`: 61.000 ± 20.785
@@ -111,7 +111,7 @@ python eval/check_isolation.py
 ## Testy
 
 ```bash
-python -m unittest discover -s tests     # walidacja /cmd: zły JSON, nieznane urządzenie, zakres, krok, typy, koperta
+python -m unittest discover -s tests     # walidacja /cmd (zły JSON, nieznane urządzenie, zakres, krok, typy, koperta), światło, sim/control
 ```
 
 ## CI (GitHub Actions)
@@ -141,7 +141,7 @@ docs/faza-2/            faza 2: podsumowanie wg wymagań i rubryki, prezentacja 
 
 | Narzędzie | Kto | Do czego |
 |---|---|---|
-| Claude Code (model Claude Opus 5.5, Anthropic) | Eryk Hadała (zlecający i weryfikujący) | Faza 2: analiza repozytorium i kontraktu z fazy 1, wygenerowanie kodu symulatora (`homemind/sim/`), walidacji `/cmd`, prostego agenta, wizualizatora, skryptów `eval/`, konfiguracji Dockera i Mosquitto, testów jednostkowych; zmiany w `contracts/api.md` i wpisy w `CHANGELOG.md`; szkic `docs/llm.md`, ADR, `CLAUDE.md` i tego README. Weryfikacja wygenerowanego kodu: testy jednostkowe, 3 przebiegi, test powtarzalności i izolacji ground truth, uruchomienie w Dockerze. |
+| Claude Code (model Claude Opus 5.5, Anthropic) | Eryk Hadała (zlecający i weryfikujący) | Faza 2: analiza repozytorium i kontraktu z fazy 1, wygenerowanie kodu symulatora (`homemind/sim/`), walidacji `/cmd`, prostego agenta, wizualizatora, skryptów `eval/`, konfiguracji Dockera i Mosquitto, testów jednostkowych; zmiany w `contracts/api.md` i wpisy w `CHANGELOG.md`; szkic `docs/llm.md`, ADR, `CLAUDE.md` i tego README. Niezależny przegląd kodu PR fazy 2 i poprawki znalezionych błędów (takt 0 w lockstep, walidacja `sim/control`, SIGTERM, semantyka `brightness: 0`). Weryfikacja wygenerowanego kodu: testy jednostkowe, 3 przebiegi, test powtarzalności i izolacji ground truth, uruchomienie w Dockerze. |
 
 _Do uzupełnienia przez zespół przed tagiem `faza-2`: pozostałe osoby i narzędzia (np. kto korzystał z czego w fazie 1 i przy przeglądzie kodu fazy 2)._
 

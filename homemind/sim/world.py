@@ -276,13 +276,15 @@ class World:
         if a.actuator_type == "light":
             if "brightness" in params:
                 st["brightness"] = params["brightness"]
-                st["on"] = params["brightness"] > 0
             if "on" in params:
                 st["on"] = params["on"]
-                if st["on"] and st["brightness"] == 0:
-                    st["brightness"] = 100
-                if params["on"] is False and "brightness" not in params:
-                    pass
+            elif "brightness" in params:
+                st["on"] = params["brightness"] > 0
+            if st["on"] and st["brightness"] == 0:
+                if "brightness" in params:
+                    st["on"] = False          # kontrakt §4.1: brightness 0 ⇒ on=false
+                else:
+                    st["brightness"] = 100    # samo on=true przy zgaszonej lampie: pełna jasność
             if "color_temp" in params:
                 st["color_temp"] = params["color_temp"]
         elif a.actuator_type == "speaker":

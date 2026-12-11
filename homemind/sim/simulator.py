@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import queue
+import signal
 import time
 from datetime import timedelta
 
@@ -31,6 +32,16 @@ from .world import TZ, World, hhmm_to_offset, period_of
 log = logging.getLogger("sim")
 
 CONTROL_COMMANDS = {"load", "start", "pause", "resume", "stop", "set_speed"}
+
+
+def _number(v, name: str) -> float:
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise ValueError(f"{name} musi być liczbą")
+    return float(v)
+
+
+def _raise_interrupt(signum, frame):
+    raise KeyboardInterrupt
 
 
 class Run:
@@ -186,28 +197,45 @@ class Simulator:
 
     # ------------------------------------------------------------------ sterowanie
     def on_control(self, payload: bytes):
+        r = self.cfg["run"]
         try:
             m = json.loads(payload)
-            cmd = m["command"]
+            if not isinstance(m, dict):
+                raise ValueError("ładunek nie jest obiektem JSON")
+            if m.get("schema") != "homemind.v1" or m.get("house_id") != self.house:
+                raise ValueError("zła koperta (schema / house_id)")
+            cmd = m.get("command")
             if cmd not in CONTROL_COMMANDS:
                 raise ValueError(f"nieznana komenda {cmd}")
-        except Exception as e:
+            speed = None
+            if m.get("speed") is not None:
+                speed = _number(m["speed"], "speed")
+                if not (1 <= speed <= 120):
+                    raise ValueError("speed poza 1…120")
+            elif cmd == "set_speed":
+                raise ValueError("set_speed wymaga speed")
+            seed = m.get("seed", r.get("seed", 42))
+            if isinstance(seed, bool) or not isinstance(seed, int):
+                if isinstance(seed, float) and seed.is_integer():
+                    seed = int(seed)
+                else:
+                    raise ValueError("seed musi być liczbą całkowitą")
+            for k in ("run_id", "scenario_id", "variant"):
+                if m.get(k) is not None and not (isinstance(m[k], str) and m[k]):
+                    raise ValueError(f"{k} musi być niepustym napisem")
+            if m.get("run_id") is not None and ("/" in m["run_id"] or m["run_id"].startswith(".")):
+                raise ValueError("run_id nie może zawierać '/' ani zaczynać się od '.'")
+        except ValueError as e:
             log.warning("odrzucone sim/control: %s", e)
             if self.run:
                 self.sim_event("control_rejected", reason=str(e))
             return
         log.info("sim/control: %s", cmd)
         if cmd in ("start", "load"):
-            if "speed" in m and m["speed"] is not None:
-                if not (1 <= float(m["speed"]) <= 120):
-                    if self.run:
-                        self.sim_event("control_rejected", reason="speed poza 1…120")
-                    return
-                self.speed = float(m["speed"])
+            if speed is not None:
+                self.speed = speed
             if self.run and self.state in ("running", "paused"):
                 self.end_run("restarted")
-            r = self.cfg["run"]
-            seed = int(m.get("seed", r.get("seed", 42)))
             scenario = m.get("scenario_id") or r.get("scenario_id", "S1")
             variant = m.get("variant") or r.get("variant", "classic")
             run_id = m.get("run_id") or self.unique_run_id(f"{scenario.lower()}-{variant}-seed{seed}")
@@ -215,17 +243,18 @@ class Simulator:
         elif cmd == "pause" and self.state == "running":
             self.state = "paused"
             self.publish_clock()
-        elif cmd == "resume" and self.state == "paused":
+        elif cmd == "resume" and self.state in ("paused", "loaded"):
+            first = self.state == "loaded"
             self.state = "running"
+            if first:  # przebieg załadowany przez `load`: domykamy takt 0 jak w start_run
+                if self.lockstep:
+                    self.wait_acks(0)
+                self.apply_commands()
             self.reanchor()
         elif cmd == "stop" and self.run and self.state in ("running", "paused", "loaded"):
             self.end_run("stopped")
         elif cmd == "set_speed":
-            sp = float(m.get("speed", 0))
-            if not (1 <= sp <= 120):
-                if self.run:
-                    self.sim_event("control_rejected", reason="speed poza 1…120")
-                return
+            sp = speed
             self.speed = sp
             self.reanchor()
             if self.run:
@@ -268,6 +297,7 @@ class Simulator:
             self.wait_for_agents()
         self.run = Run(self, seed, run_id, scenario_id, variant)
         self.cmd_buffer.clear()
+        self.acks.clear()  # potwierdzenia z poprzedniego przebiegu nie mogą zamknąć taktu nowego
         log.info("przebieg %s (seed=%s, scenariusz=%s, wariant=%s)", run_id, seed, scenario_id, variant)
         r = self.run
         r.gt.write(r.sim_ts(), "lockstep", enabled=self.lockstep, agents=sorted(self.lockstep_agents))
@@ -281,6 +311,12 @@ class Simulator:
         self.state = "running" if start else "loaded"
         self.publish_time()
         self.publish_clock()
+        if start:
+            # takt 0 jest momentem decyzji jak każdy inny: czekamy na agentów i wykonujemy ich
+            # polecenia przy t=0, zanim ruszy czas (inaczej trafiłyby do losowego taktu)
+            if self.lockstep:
+                self.wait_acks(0)
+            self.apply_commands()
         self.reanchor()
 
     def unique_run_id(self, base: str) -> str:
@@ -444,6 +480,7 @@ class Simulator:
         active = sorted(f.fid for f in r.faults.faults if f.active(r.world.t))
         r.gt.write(r.sim_ts(), "snapshot", t_s=int(r.world.t), active_faults=active,
                    fault_stats=dict(sorted(r.faults.stats.items())), **snap)
+        r.gt.flush()  # przy twardym zatrzymaniu procesu tracimy najwyżej ostatni okres migawki
         p = self.pfx
         self.pub(f"{p}/sim/ground_truth/thermal",
                  self.env("sim", "sim.thermal", None, temp_c=snap["temp_c"], power_heat_w=snap["power_heat_w"],
@@ -597,6 +634,9 @@ class Simulator:
                 return
 
     def serve(self):
+        # docker compose stop / kill wysyła SIGTERM: kończymy jak przy Ctrl+C (zapis run_end, zamknięcie logu GT).
+        # Python jako PID 1 w kontenerze bez własnej obsługi ignorowałby SIGTERM aż do SIGKILL.
+        signal.signal(signal.SIGTERM, _raise_interrupt)
         connect_retry(self.client, self.host, self.port, log=log)
         self.client.loop_start()
         time.sleep(0.5)

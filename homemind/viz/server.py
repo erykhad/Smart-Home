@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import queue
+import signal
 import threading
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -153,6 +154,9 @@ def main(argv=None):
     srv.daemon_threads = True
     log.info("wizualizator: http://%s:%d  (MQTT %s:%d)", "localhost" if a.bind in ("0.0.0.0", "127.0.0.1") else a.bind,
              a.port, host, port)
+    def _stop(signum, frame):  # docker compose stop: bez tego PID 1 czeka na SIGKILL
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, _stop)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

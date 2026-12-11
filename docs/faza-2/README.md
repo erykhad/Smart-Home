@@ -44,7 +44,7 @@ _Na zrzucie: zakłócenia z konfiguracji (`drop`, `delay`, `gaussian_noise`) i a
 
 3 przebiegi (seed 1, 2, 3), scenariusz S1 z zakłóceniami S4/S5, 2 h czasu symulacji, prosty agent regułowy z 5 % celowo błędnych poleceń:
 
-- energia grzania **2,82 ± 0,39 kWh**, minuty poza komfortem **43 ± 3 %**, światło w pustej strefie **91 ± 37 min** — linia bazowa dla faz 3–4;
+- energia grzania **2,82 ± 0,40 kWh**, minuty poza komfortem **43 ± 4 %**, światło w pustej strefie **91 ± 37 min** — linia bazowa dla faz 3–4;
 - **40–48 odrzuceń na przebieg**, z czego 9 to `actuator_failed` (zablokowany zawór sypialni), reszta to celowo błędne polecenia; żadne nie zmieniło stanu świata;
 - ok. **1570 zgubionych** próbek obecności/ruchu w przedpokoju i **3840 opóźnionych** odczytów temperatury na przebieg;
 - **0 timeoutów** synchronizacji; powtórka seeda 1 **identyczna** (271 rekordów).
