@@ -17,6 +17,7 @@ Projekt: HomeMind (AGH, Obliczenia rozpowszechnione). Komunikacja i dokumentacja
 - 3 przebiegi + podsumowanie + test powtarzalności: `python eval/run_batch.py --repro`
 - CI (każdy PR, wymagane do merge'a): `.github/workflows/ci.yml` — joby `unit` i `e2e`. Zmiana wyników symulatora wymaga odświeżenia `runs/faza-2/` w tym samym PR.
 - Izolacja GT: `python eval/check_isolation.py` (przy działającym symulatorze)
+- Zgodność z zapisanymi wynikami (jak w CI): `python eval/run_batch.py --repro --out /tmp/r && python eval/compare_runs.py runs/faza-2 /tmp/r`
 
 ## Mapa kodu
 - `homemind/sim/` — symulator (`world.py` fizyka i ludzie, `faults.py` zakłócenia, `simulator.py` MQTT, lockstep, GT)

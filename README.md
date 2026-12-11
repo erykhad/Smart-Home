@@ -116,7 +116,7 @@ python -m unittest discover -s tests     # walidacja /cmd: zły JSON, nieznane u
 
 ## CI (GitHub Actions)
 
-Każdy PR uruchamia [`.github/workflows/ci.yml`](.github/workflows/ci.yml): `unit` (testy jednostkowe, kompilacja modułów, poprawność `docker-compose.yml`) i `e2e` (Mosquitto z ACL, przebieg symulator + agent, test powtarzalności, zgodność z wynikami w `runs/faza-2/`, izolacja ground truth). Merge do `main` jest możliwy dopiero, gdy oba checki są zielone. Jeśli zmiana symulatora celowo zmienia wyniki, trzeba odświeżyć `runs/faza-2/` (`python eval/run_batch.py --repro`) w tym samym PR.
+Każdy PR uruchamia [`.github/workflows/ci.yml`](.github/workflows/ci.yml): `unit` (testy jednostkowe, kompilacja modułów, poprawność `docker-compose.yml`) i `e2e` (Mosquitto z ACL, 3 przebiegi symulator + agent z seedami 1–3, test powtarzalności, zgodność logów GT i `summary.json` z `runs/faza-2/`, izolacja ground truth). Merge do `main` jest możliwy dopiero, gdy oba checki są zielone. Jeśli zmiana symulatora celowo zmienia wyniki, trzeba odświeżyć `runs/faza-2/` (`python eval/run_batch.py --repro`) w tym samym PR.
 
 ## Struktura repozytorium
 

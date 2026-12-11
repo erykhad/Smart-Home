@@ -47,12 +47,12 @@ jobs:
           sudo systemctl stop mosquitto || true
           scripts/mosquitto_local.sh > /tmp/mosquitto.log 2>&1 &
           sleep 2
-      - name: Przebieg end-to-end (symulator + agent) i test powtarzalności
-        run: python eval/run_batch.py --seeds 1 --repro --out /tmp/ci-runs
-      - name: Zgodność z wynikami zapisanymi w repo (runs/faza-2)
+      - name: Przepływ 2 — 3 przebiegi (seed 1, 2, 3), podsumowanie i test powtarzalności
+        run: python eval/run_batch.py --seeds 1 2 3 --repro --out /tmp/ci-runs
+      - name: Zgodność z wynikami zapisanymi w repo (runs/faza-2, logi GT i summary.json)
         run: |
-          python eval/check_repro.py runs/faza-2/s4-classic-seed1/ground_truth.jsonl /tmp/ci-runs/s4-classic-seed1/ground_truth.jsonl \
-            || { echo "::error::Zmiana zachowania symulatora. Jeśli zamierzona: python eval/run_batch.py --repro i commit runs/faza-2/"; exit 1; }
+          python eval/compare_runs.py runs/faza-2 /tmp/ci-runs \
+            || { echo "::error::Wyniki różnią się od runs/faza-2. Jeśli zmiana jest zamierzona: python eval/run_batch.py --repro i commit runs/faza-2/"; exit 1; }
       - name: Izolacja ground truth (konto agenta nie widzi sim/*)
         run: |
           python -m homemind.sim --config config/demo.yaml --no-lockstep --speed 60 --out-dir /tmp/ci-iso > /tmp/sim.log 2>&1 &
