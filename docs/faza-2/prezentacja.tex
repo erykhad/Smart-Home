@@ -446,36 +446,19 @@ Decyzje & \texttt{docs/adr/}: 8 krótkich ADR (faza 1: 0001--0003, faza 2: 0004-
 \end{tabularx}}
 \end{frame}
 
-% ---------------------------------------------------------------- 11. demo i plan
-\begin{frame}{Demo i plan na fazę 3}
-\vspace{-0.1cm}
-\begin{columns}[T]
-\begin{column}{0.5\textwidth}
-\begin{block}{Demo (ok.\ 10 min)}
-{\sm
-\begin{enumerate}\setlength{\itemsep}{2pt}
-\item \texttt{docker compose up --build} na czystym klonie
-\item wizualizator: czujniki vs.\ GT, zakłócenia z konfiguracji
-\item akcja agenta: światło i setpoint; odrzucenia z powodem
-\item \textbf{zakłócenie na żywo}: awaria czujników salonu / szum temperatur
-\item \textbf{ten sam seed ponownie} $\to$ \texttt{check\_repro.py}: IDENTYCZNE
-\end{enumerate}}
-\end{block}
-\end{column}
-\begin{column}{0.46\textwidth}
+% ---------------------------------------------------------------- 11. plan na fazę 3 (demo na żywo po tym slajdzie)
+\begin{frame}{Plan na fazę 3}
+\vspace{0.2cm}
 \begin{block}{Faza 3}
-{\sm
-\begin{itemize}\setlength{\itemsep}{2pt}
+\begin{itemize}\setlength{\itemsep}{6pt}
 \item agenci z kontraktu §6 zamiast \texttt{agent.simple}: context, lighting, climate, voice, habits, coordinator, \textbf{guardian}
 \item tematy [F3]: \texttt{agents/*}, \texttt{context/presence|occupants|habits}, metryki
 \item scenariusze S2 (polecenia) i S3 (7 dni nawyków) jako nowe pliki \texttt{config/}
 \item wizualizator: przełącznik wariantu, metryki wobec progów H1--H3
-\end{itemize}}
+\end{itemize}
 \end{block}
-\end{column}
-\end{columns}
-\vspace{0.3cm}
-\centering{\large\bfseries Pytania?}
+\vspace{0.6cm}
+\centering{\large\bfseries Demo na żywo \textbullet\ Pytania?}
 \end{frame}
 
 \end{document}
