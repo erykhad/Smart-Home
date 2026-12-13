@@ -33,6 +33,9 @@
   button { font:inherit; border:1px solid var(--acc); background:#fff; color:var(--acc); border-radius:4px; padding:4px 10px; cursor:pointer; }
   button.primary { background:var(--acc); color:#fff; }
   button.danger { border-color:var(--warn); color:var(--warn); }
+  button:disabled { opacity:.4; cursor:default; }
+  button.pending { opacity:.6; cursor:wait; }
+  #state { font-size:14px; padding:3px 12px; }
   input, select { font:inherit; padding:3px 6px; border:1px solid var(--line); border-radius:4px; }
   .controls { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   #log { height:420px; overflow:auto; font:12px/1.35 ui-monospace, Menlo, monospace; }
@@ -52,7 +55,8 @@
   <h1>HomeMind <span class="muted">· symulator na żywo</span></h1>
   <span>Przebieg: <b id="run">—</b></span>
   <span>Seed: <b id="seed">—</b></span>
-  <span>Czas lokalny: <b id="clock">—</b> <span id="period" class="pill">—</span></span>
+  <span>Czas symulacji: <b id="clock">—</b> <span id="period" class="pill">—</span></span>
+  <span class="muted" title="Ostatnia wiadomość context/time — moment decyzji agentów">Takt decyzji: <b id="decision">—</b> <span id="decisionPeriod"></span></span>
   <span id="state" class="pill">—</span>
   <span>Prędkość: <b id="speed">—</b>×</span>
   <span id="conn" class="pill bad">brak połączenia</span>
@@ -73,10 +77,10 @@
   <section>
     <h2>Sterowanie symulatorem</h2>
     <div class="controls">
-      <button onclick="ctl('pause')">⏸ Pauza</button>
-      <button onclick="ctl('resume')">▶ Wznów</button>
+      <button id="btnPause" onclick="ctlBtn(this,'pause')">⏸ Pauza</button>
+      <button id="btnResume" onclick="ctlBtn(this,'resume')">▶ Wznów</button>
       <select id="spd"><option>1</option><option>5</option><option>10</option><option selected>20</option><option>60</option><option>120</option></select>
-      <button onclick="ctl('set_speed',{speed:+document.getElementById('spd').value})">Ustaw prędkość</button>
+      <button id="btnSpeed" onclick="ctlBtn(this,'set_speed',{speed:+document.getElementById('spd').value})">Ustaw prędkość</button>
     </div>
     <div class="controls" style="margin-top:6px">
       Seed <input id="seedIn" type="number" style="width:80px" value="42">
@@ -179,8 +183,13 @@ function render() {
     document.getElementById("run").textContent = c.run_id;
     document.getElementById("seed").textContent = c.seed;
     document.getElementById("speed").textContent = c.speed || "max";
-    const st = document.getElementById("state"); st.textContent = c.state;
+    const st = document.getElementById("state"); st.textContent = STATE_LABEL[c.state] || c.state;
     st.className = "pill" + (c.state==="running" ? "" : " amber");
+    // przyciski odzwierciedlają stan potwierdzony przez symulator (sim/clock), nie samo kliknięcie
+    const bp = document.getElementById("btnPause"), br = document.getElementById("btnResume");
+    bp.disabled = c.state !== "running";
+    br.disabled = !(c.state === "paused" || c.state === "loaded");
+    for (const b of [bp, br, document.getElementById("btnSpeed")]) b.classList.remove("pending");
     const af = c.active_faults || [];
     document.getElementById("faults").innerHTML = af.length ? af.map(f =>
       `<div class="fault"><span><b>${f.fault_type}</b> ${f.device_ids.join(", ")}<br><span class="muted">${JSON.stringify(f.params)} · ${f.origin}</span></span>
@@ -188,11 +197,36 @@ function render() {
       : '<span class="muted">brak</span>';
   }
   if (S.time) {
-    document.getElementById("clock").textContent = S.time.local_time.slice(11,19);
     document.getElementById("period").textContent = S.time.period;
+    document.getElementById("decision").textContent = S.time.local_time.slice(11,19);
+    document.getElementById("decisionPeriod").textContent = `(co ${S.time.decision_period_s || 10} s)`;
   }
+  renderClock();
   drawChart();
 }
+const STATE_LABEL = {running:"▶ działa", paused:"⏸ PAUZA", loaded:"załadowany", finished:"■ zakończony"};
+// Zegar w nagłówku. context/time przychodzi co takt decyzji (np. co 10 s czasu symulacji), więc przy
+// prędkości 1× wyświetlany czas skakałby co 10 s. Między wiadomościami odliczamy lokalnie:
+// czas ostatniej wiadomości + upływ czasu ściennego × prędkość, najwyżej o jeden takt decyzji do przodu
+// (żeby nie wyprzedzić symulatora, gdy ten czeka np. na potwierdzenia agentów w lockstep).
+// Tylko wyświetlanie — agenci i log GT dalej opierają się wyłącznie na czasie z symulatora.
+const CLK = { simMs: null, recvMs: 0 };
+function clockBase(simTime) {
+  const ms = Date.parse(simTime);
+  if (CLK.simMs === null || ms >= CLK.simMs) { CLK.simMs = ms; CLK.recvMs = performance.now(); }
+}
+function renderClock() {
+  if (CLK.simMs === null) return;
+  const c = S.clock, speed = c ? c.speed : 0;
+  let ms = CLK.simMs;
+  if (c && c.state === "running" && speed > 0) {
+    const maxAhead = ((S.time && S.time.decision_period_s) || 10) * 1000;
+    ms += Math.min((performance.now() - CLK.recvMs) * speed, maxAhead);
+  }
+  document.getElementById("clock").textContent =
+    new Date(ms).toLocaleTimeString("pl-PL", {timeZone:"Europe/Warsaw", hour12:false});
+}
+setInterval(renderClock, 100);
 function addHist(store, z, t, v) {
   (store[z] = store[z] || []).push([t, v]);
   const cut = t - 1800; while (store[z].length && store[z][0][0] < cut) store[z].shift();
@@ -239,16 +273,24 @@ function onMsg(topic, m) {
   } else if (kind === "actuators" && p[7] === "cmd") {
     const who = m.source ? m.source.id : "?";
     logLine(`${m.ts ? hhmm(m.ts) : ""} → ${who} ${p[6]} ${m.params ? JSON.stringify(m.params) : (m._raw ? "<i>"+m._raw.slice(0,60)+"</i>" : "")}`, "muted");
-  } else if (topic.endsWith("/context/time")) { S.time = m; S.simT = Date.parse(m.sim_time)/1000;
+  } else if (topic.endsWith("/context/time")) { S.time = m; S.simT = Date.parse(m.sim_time)/1000; clockBase(m.sim_time);
   } else if (topic.endsWith("/context/weather")) { S.weather = m;
-  } else if (topic.endsWith("/sim/clock")) { S.clock = m; S.simT = Math.max(S.simT, Date.parse(m.sim_time)/1000);
+  } else if (topic.endsWith("/sim/clock")) {
+    const prev = S.clock;
+    if (prev && prev.run_id === m.run_id) {
+      if (prev.state !== m.state) logLine(`${hhmm(m.ts)} ⏯ <b>symulator: ${STATE_LABEL[m.state] || m.state}</b>`, "ev");
+      // pauza/wznowienie/zmiana prędkości: liczymy od nowa od chwili tej wiadomości
+      if (prev.state !== m.state || prev.speed !== m.speed) CLK.simMs = null;
+    } else { CLK.simMs = null; }  // nowy przebieg (np. start od nowa z seedem) — zegar może się cofnąć
+    S.clock = m; S.simT = Math.max(S.simT, Date.parse(m.sim_time)/1000); clockBase(m.sim_time);
     if (m.tick === 0) { S.hist = {}; S.gtHist = {}; }
   } else if (topic.endsWith("/sim/ground_truth/occupancy")) { S.gt.occ = m.zones;
   } else if (topic.endsWith("/sim/ground_truth/thermal")) { S.gt.thermal = m;
     for (const [z,v] of Object.entries(m.temp_c)) addHist(S.gtHist, z, Date.parse(m.ts)/1000, v);
   } else if (topic.endsWith("/sim/events")) {
     if (m.event === "resident_move") return;
-    const extra = m.fault_type ? `${m.fault_type} ${m.device_ids.join(",")}` : (m.resident_id || m.device_id || m.reason || m.run_id || "");
+    const extra = m.fault_type ? `${m.fault_type} ${m.device_ids.join(",")}`
+      : (m.event === "speed_changed" ? `${m.speed}×` : (m.resident_id || m.device_id || m.reason || m.run_id || ""));
     logLine(`${hhmm(m.ts)} ⚡ <b>${m.event}</b> ${extra}`, "ev");
   }
 }
@@ -265,6 +307,12 @@ async function post(path, body) {
   return r.json();
 }
 function ctl(command, extra={}) { return post("/api/control", Object.assign({command}, extra)); }
+// Kliknięcie: przycisk „czeka” do potwierdzenia przez symulator (nowy sim/clock zdejmuje stan pending).
+function ctlBtn(btn, command, extra={}) {
+  btn.classList.add("pending");
+  setTimeout(() => btn.classList.remove("pending"), 3000);  // np. polecenie odrzucone (control_rejected)
+  ctl(command, extra).catch(() => { btn.classList.remove("pending"); logLine(`✗ nie udało się wysłać: ${command}`, "bad"); });
+}
 function restart() {
   const seed = +document.getElementById("seedIn").value;
   S.hist = {}; S.gtHist = {}; document.getElementById("log").innerHTML = "";

@@ -251,6 +251,7 @@ class Simulator:
                     self.wait_acks(0)
                 self.apply_commands()
             self.reanchor()
+            self.publish_clock()  # §8.5: sim/clock przy każdej zmianie stanu (także wznowienie)
         elif cmd == "stop" and self.run and self.state in ("running", "paused", "loaded"):
             self.end_run("stopped")
         elif cmd == "set_speed":
@@ -259,6 +260,7 @@ class Simulator:
             self.reanchor()
             if self.run:
                 self.sim_event("speed_changed", speed=sp)
+                self.publish_clock()  # wizualizator od razu widzi nową prędkość
 
     def on_fault_msg(self, payload: bytes):
         r = self.run
