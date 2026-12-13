@@ -1,0 +1,6 @@
+# Przebiegi wsadowe (eval/run_batch.py): ta sama konfiguracja co demo, najszybciej jak się da.
+extends: demo.yaml
+run:
+  speed: 0
+output:
+  dir: runs/faza-2

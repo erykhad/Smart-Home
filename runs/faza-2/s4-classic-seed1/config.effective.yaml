@@ -1,0 +1,106 @@
+house_id: h1
+run:
+  run_id: s4-classic-seed1
+  scenario_id: S4
+  variant: classic
+  seed: 1
+  start_local: '2026-12-07T06:30:00'
+  duration_s: 7200
+  tick_s: 1
+  decision_period_s: 10
+  speed: 0
+  autostart: true
+output:
+  dir: runs/faza-2
+  snapshot_period_s: 60
+lockstep:
+  enabled: true
+  agents:
+  - agent.simple
+  timeout_ms: 3000
+  startup_wait_s: 20
+house:
+  initial_temp_c:
+    living: 20.6
+    kitchen: 20.2
+    bedroom: 19.2
+    bathroom: 21.0
+    hallway: 19.4
+residents:
+  res.anna:
+    start_zone: bathroom
+    awake: true
+    pref_temp_c: 21.0
+  res.bartek:
+    start_zone: bedroom
+    awake: false
+    pref_temp_c: 19.0
+weather:
+  base_temp_c: -2.0
+  daily_amp_c: 2.5
+  cloud_cover: 0.85
+  front_sigma_c: 0.3
+script:
+- at: 07:05
+  event: voice_command
+  resident_id: res.anna
+  text: Zrób przytulnie w salonie, ale nie budź Bartka.
+- at: 07:35
+  jitter_s: 300
+  event: resident_leave
+  resident_id: res.anna
+- at: 07:55
+  event: window_open
+  device_id: win.living.01
+- at: 08:05
+  event: window_close
+  device_id: win.living.01
+- at: 08:03
+  event: window_open
+  device_id: win.bedroom.01
+- at: 08:12
+  event: window_close
+  device_id: win.bedroom.01
+- at: 08:15
+  event: resident_wake
+  resident_id: res.bartek
+faults:
+- id: s4-drop-hallway
+  type: drop
+  enabled: true
+  device_ids:
+  - pir.hallway.01
+  - occ.hallway.01
+  params:
+    p_drop: 0.4
+- id: s4-delay-temp
+  type: delay
+  enabled: true
+  device_ids:
+  - temp.*
+  params:
+    delay_ms: 2000
+    jitter_ms: 500
+- id: noise-temp
+  type: gaussian_noise
+  enabled: true
+  device_ids:
+  - temp.*
+  params:
+    sigma: 0.3
+- id: s5-valve-stuck
+  type: actuator_fail
+  enabled: true
+  device_ids:
+  - valve.bedroom.01
+  params:
+    mode: stuck
+  from: 08:00
+  until: 08:20
+- id: occ-living-offline
+  type: sensor_fail
+  enabled: false
+  device_ids:
+  - occ.living.01
+  params:
+    mode: offline

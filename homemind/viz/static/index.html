@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HomeMind — wizualizator (faza 2)</title>
+<style>
+  :root { --ink:#15202B; --acc:#0F7B5A; --acc2:#1AA37A; --light:#E8F6F1; --soft:#F4F6F8; --line:#D0D7DE;
+          --warn:#B42318; --warnbg:#FDECEA; --muted:#4B5563; --amber:#B45309; --amberbg:#FEF3C7; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:#fff; }
+  header { display:flex; flex-wrap:wrap; gap:16px; align-items:center; padding:10px 16px; border-bottom:3px solid var(--acc); }
+  header h1 { font-size:18px; margin:0; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:10px; background:var(--light); color:var(--acc); font-weight:600; font-size:12px; }
+  .pill.bad { background:var(--warnbg); color:var(--warn); }
+  .pill.amber { background:var(--amberbg); color:var(--amber); }
+  .muted { color:var(--muted); }
+  main { display:grid; grid-template-columns: minmax(0,1fr) 380px; gap:16px; padding:16px; }
+  section { border:1px solid var(--line); border-radius:6px; padding:12px; margin-bottom:16px; }
+  section h2 { font-size:14px; margin:0 0 8px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  .zones { display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap:10px; }
+  .zone { border:1px solid var(--line); border-radius:6px; padding:10px; background:var(--soft); position:relative; }
+  .zone.occ { background:var(--light); border-color:var(--acc2); }
+  .zone.faulty { box-shadow: inset 0 0 0 2px var(--amber); }
+  .zone h3 { margin:0 0 6px; font-size:15px; display:flex; justify-content:space-between; }
+  .big { font-size:26px; font-weight:700; }
+  .row { display:flex; justify-content:space-between; gap:8px; font-size:13px; }
+  .gt { color:var(--muted); font-size:12px; }
+  .flash { animation: flash 1.2s ease-out; }
+  @keyframes flash { from { background:#C8EDE0; } to { background:transparent; } }
+  .flashbad { animation: flashbad 1.6s ease-out; }
+  @keyframes flashbad { from { background:#F9C9C4; } to { background:transparent; } }
+  button { font:inherit; border:1px solid var(--acc); background:#fff; color:var(--acc); border-radius:4px; padding:4px 10px; cursor:pointer; }
+  button.primary { background:var(--acc); color:#fff; }
+  button.danger { border-color:var(--warn); color:var(--warn); }
+  input, select { font:inherit; padding:3px 6px; border:1px solid var(--line); border-radius:4px; }
+  .controls { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  #log { height:420px; overflow:auto; font:12px/1.35 ui-monospace, Menlo, monospace; }
+  #log div { padding:2px 0; border-bottom:1px dotted var(--line); }
+  .ok { color:var(--acc); } .bad { color:var(--warn); } .ev { color:var(--amber); }
+  .fault { display:flex; justify-content:space-between; align-items:center; padding:4px 6px; margin:4px 0;
+           background:var(--amberbg); border-radius:4px; font-size:12px; }
+  .presets button { margin:2px 0; width:100%; text-align:left; }
+  canvas { width:100%; height:220px; }
+  .legend span { margin-right:10px; font-size:12px; }
+  .legend i { display:inline-block; width:10px; height:3px; margin-right:4px; vertical-align:middle; }
+  .stale { opacity:.45; }
+</style>
+</head>
+<body>
+<header>
+  <h1>HomeMind <span class="muted">· symulator na żywo</span></h1>
+  <span>Przebieg: <b id="run">—</b></span>
+  <span>Seed: <b id="seed">—</b></span>
+  <span>Czas lokalny: <b id="clock">—</b> <span id="period" class="pill">—</span></span>
+  <span id="state" class="pill">—</span>
+  <span>Prędkość: <b id="speed">—</b>×</span>
+  <span id="conn" class="pill bad">brak połączenia</span>
+</header>
+<main>
+<div>
+  <section>
+    <h2>Dom — czujniki (to widzą agenci) i prawda symulatora (GT, tylko diagnostyka)</h2>
+    <div class="zones" id="zones"></div>
+  </section>
+  <section>
+    <h2>Temperatura: odczyty czujników (punkty) vs. prawda (linia)</h2>
+    <canvas id="chart" width="900" height="220"></canvas>
+    <div class="legend" id="legend"></div>
+  </section>
+</div>
+<div>
+  <section>
+    <h2>Sterowanie symulatorem</h2>
+    <div class="controls">
+      <button onclick="ctl('pause')">⏸ Pauza</button>
+      <button onclick="ctl('resume')">▶ Wznów</button>
+      <select id="spd"><option>1</option><option>5</option><option>10</option><option selected>20</option><option>60</option><option>120</option></select>
+      <button onclick="ctl('set_speed',{speed:+document.getElementById('spd').value})">Ustaw prędkość</button>
+    </div>
+    <div class="controls" style="margin-top:6px">
+      Seed <input id="seedIn" type="number" style="width:80px" value="42">
+      <button class="primary" onclick="restart()">⟲ Start od nowa z seedem</button>
+    </div>
+  </section>
+  <section>
+    <h2>Zakłócenia aktywne</h2>
+    <div id="faults"><span class="muted">brak</span></div>
+    <h2 style="margin-top:10px">Włącz na żywo (sim/faults)</h2>
+    <div class="presets">
+      <button onclick="fault(true,'gaussian_noise',['temp.*'],{sigma:1.5})">Szum temperatur σ = 1,5 °C</button>
+      <button onclick="fault(true,'delay',['temp.*'],{delay_ms:8000,jitter_ms:2000})">Opóźnienie temperatur 8 ± 2 s</button>
+      <button onclick="fault(true,'drop',['pir.*','occ.*'],{p_drop:0.8})">Gubienie PIR/occupancy p = 0,8</button>
+      <button onclick="fault(true,'sensor_fail',['occ.living.01','pir.living.01'],{mode:'offline'})">Awaria czujników salonu (offline)</button>
+      <button onclick="fault(true,'sensor_fail',['temp.bedroom.01'],{mode:'bias',bias:3})">Czujnik temp. sypialni: bias +3 °C</button>
+      <button onclick="fault(true,'actuator_fail',['light.living.*','th.living.01'],{mode:'offline'})">Awaria świateł i termostatu salonu</button>
+    </div>
+  </section>
+  <section>
+    <h2>Strumień: akcje agenta, odrzucenia, zdarzenia</h2>
+    <div id="log"></div>
+  </section>
+</div>
+</main>
+<script>
+const ZONES = ["living","kitchen","bedroom","bathroom","hallway","outdoor"];
+const NAMES = {living:"Salon",kitchen:"Kuchnia",bedroom:"Sypialnia",bathroom:"Łazienka",hallway:"Przedpokój",outdoor:"Na zewnątrz"};
+const COLORS = {living:"#0F7B5A",kitchen:"#B45309",bedroom:"#4338CA",bathroom:"#0E7490",hallway:"#9D174D"};
+const S = { sensors:{}, act:{}, gt:{occ:{}, thermal:null}, clock:null, time:null, weather:null,
+            hist:{}, gtHist:{}, simT:0 };
+const zonesEl = document.getElementById("zones");
+for (const z of ZONES) {
+  const d = document.createElement("div"); d.className = "zone"; d.id = "z-"+z;
+  zonesEl.appendChild(d);
+}
+function fmt(v, n=1) { return (v===null||v===undefined) ? "—" : (+v).toFixed(n); }
+function sensorOf(type, zone) {
+  return Object.values(S.sensors).find(m => m.sensor_type===type && m.zone_id===zone);
+}
+function faultsFor(devId) {
+  const af = (S.clock && S.clock.active_faults) || [];
+  return af.filter(f => f.fault_type!=="actuator_fail" && f.device_ids.some(p => new RegExp("^"+p.replace(/\./g,"\\.").replace(/\*/g,".*")+"$").test(devId)));
+}
+function badgeQ(m) {
+  if (!m) return '<span class="pill bad">brak danych</span>';
+  const q = m.quality || "good";
+  const cls = q==="good" ? "" : (q==="failed" ? "bad" : "amber");
+  const age = S.simT - Date.parse(m.ts)/1000;
+  let s = `<span class="pill ${cls}">${q}</span>`;
+  if (m.delay_ms) s += ` <span class="pill amber">+${(m.delay_ms/1000).toFixed(1)} s</span>`;
+  if (age > 30) s += ` <span class="pill amber">${Math.round(age)} s temu</span>`;
+  return s;
+}
+function render() {
+  for (const z of ZONES) {
+    const el = document.getElementById("z-"+z);
+    const t = sensorOf("temperature", z), occ = sensorOf("occupancy", z), pir = sensorOf("motion", z), lux = sensorOf("illuminance", z);
+    const gtOcc = (S.gt.occ[z] || []);
+    const gtT = S.gt.thermal && S.gt.thermal.temp_c ? S.gt.thermal.temp_c[z] : undefined;
+    const gtP = S.gt.thermal && S.gt.thermal.power_heat_w ? S.gt.thermal.power_heat_w[z] : undefined;
+    const lights = Object.values(S.act).filter(a => a.actuator_type==="light" && a.zone_id===z);
+    const th = S.act["th."+z+".01"], va = S.act["valve."+z+".01"];
+    const contacts = Object.values(S.sensors).filter(m => m.sensor_type==="contact" && m.zone_id===z);
+    const devs = Object.values(S.sensors).filter(m => m.zone_id===z).map(m => m.source.id);
+    const zf = [...new Set(devs.flatMap(d => faultsFor(d).map(f => f.fault_type)))];
+    el.className = "zone" + ((occ && occ.value) ? " occ" : "") + (zf.length ? " faulty" : "");
+    let h = `<h3>${NAMES[z]} <span>${zf.map(f=>`<span class="pill amber">${f}</span>`).join(" ")}</span></h3>`;
+    if (z === "outdoor") {
+      const w = S.weather;
+      h += `<div class="big">${fmt(t && t.value)} °C</div>`;
+      h += `<div class="row"><span>czujnik</span><span>${badgeQ(t)}</span></div>`;
+      if (w) h += `<div class="gt">pogoda: ${fmt(w.temp_c)} °C, chmury ${fmt(w.cloud_cover*100,0)} %, nasł. ${fmt(w.irradiance_w_m2,0)} W/m²</div>`;
+      h += `<div class="gt">GT poza domem: ${gtOcc.join(", ") || "—"}</div>`;
+      el.innerHTML = h; continue;
+    }
+    h += `<div class="big">${fmt(t && t.value)} °C</div>`;
+    h += `<div class="row"><span>czujnik temp.</span><span>${badgeQ(t)}</span></div>`;
+    h += `<div class="gt">GT: ${fmt(gtT,2)} °C · grzanie ${fmt(gtP,0)} W</div>`;
+    const occTxt = !occ ? "—" : (occ.quality === "failed" ? '<span class="pill bad">awaria czujnika</span>'
+                   : (occ.value ? "<b>tak</b>" : "nie") + " (" + fmt(occ.confidence,2) + ")");
+    h += `<div class="row"><span>obecność (czujnik)</span><span>${occTxt} ${pir && pir.value ? "· ruch" : ""}</span></div>`;
+    h += `<div class="gt">GT obecni: ${gtOcc.map(r=>r.replace("res.","")).join(", ") || "nikt"}</div>`;
+    if (lux) h += `<div class="row"><span>natężenie</span><span>${fmt(lux.value,0)} lx</span></div>`;
+    for (const l of lights) {
+      const st = l.state || {};
+      h += `<div class="row ${l._flash||""}"><span>💡 ${l.device_id}</span><span>${st.reachable===false?'<span class="pill bad">niedostępne</span> ':''}${st.on ? "<b>ON</b> "+st.brightness+"%" : "off"}</span></div>`;
+    }
+    if (th) { const st = th.state || {};
+      h += `<div class="row ${th._flash||""}"><span>🌡 termostat</span><span>${st.reachable===false?'<span class="pill bad">niedostępny</span> ':''}${st.mode} ${fmt(st.setpoint_c)} °C</span></div>`; }
+    if (va) { const st = va.state || {};
+      h += `<div class="row ${va._flash||""}"><span>zawór</span><span>${st.reachable===false?'<span class="pill bad">awaria</span> ':''}${st.position} %</span></div>`; }
+    for (const c of contacts) h += `<div class="row"><span>${c.source.id.startsWith("win")?"🪟 okno":"🚪 drzwi"}</span><span>${c.value==="open"?'<b class="bad">otwarte</b>':"zamknięte"}</span></div>`;
+    el.innerHTML = h;
+  }
+  for (const a of Object.values(S.act)) a._flash = "";
+  // nagłówek
+  const c = S.clock;
+  if (c) {
+    document.getElementById("run").textContent = c.run_id;
+    document.getElementById("seed").textContent = c.seed;
+    document.getElementById("speed").textContent = c.speed || "max";
+    const st = document.getElementById("state"); st.textContent = c.state;
+    st.className = "pill" + (c.state==="running" ? "" : " amber");
+    const af = c.active_faults || [];
+    document.getElementById("faults").innerHTML = af.length ? af.map(f =>
+      `<div class="fault"><span><b>${f.fault_type}</b> ${f.device_ids.join(", ")}<br><span class="muted">${JSON.stringify(f.params)} · ${f.origin}</span></span>
+       <button class="danger" onclick='fault(false, ${JSON.stringify(f.fault_type)}, ${JSON.stringify(f.device_ids)}, {})'>wyłącz</button></div>`).join("")
+      : '<span class="muted">brak</span>';
+  }
+  if (S.time) {
+    document.getElementById("clock").textContent = S.time.local_time.slice(11,19);
+    document.getElementById("period").textContent = S.time.period;
+  }
+  drawChart();
+}
+function addHist(store, z, t, v) {
+  (store[z] = store[z] || []).push([t, v]);
+  const cut = t - 1800; while (store[z].length && store[z][0][0] < cut) store[z].shift();
+}
+function drawChart() {
+  const cv = document.getElementById("chart"), g = cv.getContext("2d");
+  const W = cv.width = cv.clientWidth, H = cv.height = 220;
+  g.clearRect(0,0,W,H);
+  const all = [...Object.values(S.hist), ...Object.values(S.gtHist)].flat();
+  if (!all.length) return;
+  const t1 = S.simT, t0 = t1 - 1800;
+  let lo = Math.min(...all.map(p=>p[1])), hi = Math.max(...all.map(p=>p[1]));
+  lo = Math.floor(lo - 0.5); hi = Math.ceil(hi + 0.5);
+  const X = t => 40 + (t - t0) / 1800 * (W - 50), Y = v => H - 20 - (v - lo) / (hi - lo) * (H - 30);
+  g.strokeStyle = "#D0D7DE"; g.fillStyle = "#4B5563"; g.font = "11px system-ui"; g.lineWidth = 1;
+  for (let v = lo; v <= hi; v++) { g.beginPath(); g.moveTo(40, Y(v)); g.lineTo(W-10, Y(v)); g.stroke(); g.fillText(v+"°", 8, Y(v)+4); }
+  g.fillText("−30 min", 40, H-4); g.fillText("teraz", W-40, H-4);
+  for (const z of Object.keys(COLORS)) {
+    g.strokeStyle = COLORS[z]; g.lineWidth = 2; g.beginPath();
+    (S.gtHist[z]||[]).forEach((p,i) => i ? g.lineTo(X(p[0]),Y(p[1])) : g.moveTo(X(p[0]),Y(p[1]))); g.stroke();
+    g.fillStyle = COLORS[z];
+    for (const p of (S.hist[z]||[])) g.fillRect(X(p[0])-1.5, Y(p[1])-1.5, 3, 3);
+  }
+  document.getElementById("legend").innerHTML = Object.entries(COLORS).map(([z,c]) => `<span><i style="background:${c}"></i>${NAMES[z]}</span>`).join("");
+}
+function logLine(html, cls) {
+  const el = document.getElementById("log"), d = document.createElement("div");
+  d.innerHTML = html; if (cls) d.className = cls;
+  el.prepend(d); while (el.childNodes.length > 300) el.removeChild(el.lastChild);
+}
+function hhmm(ts) { return S.time ? new Date(Date.parse(ts)).toLocaleTimeString("pl-PL",{timeZone:"Europe/Warsaw"}) : ts; }
+function onMsg(topic, m) {
+  const p = topic.split("/"), kind = p[3];
+  if (kind === "sensors") {
+    S.sensors[m.source.id] = m;
+    if (m.sensor_type === "temperature" && m.value !== null && COLORS[m.zone_id]) addHist(S.hist, m.zone_id, Date.parse(m.ts)/1000, m.value);
+    if (m.sensor_type === "voice_text") logLine(`${hhmm(m.ts)} 🎤 <b>${m.resident_id}</b>: „${m.text}”`, "ev");
+  } else if (kind === "actuators" && p[7] === "state") {
+    if (m.state) { S.act[m.device_id] = m; }
+    if (m.corr_id) {
+      if (m.state) m._flash = m.accepted ? "flash" : "flashbad";
+      logLine(`${hhmm(m.ts)} ${m.accepted ? '<span class="ok">✓ przyjęte</span>' : '<span class="bad">✗ ODRZUCONE</span>'} ${m.device_id} ${m.accepted ? JSON.stringify(m.state).slice(0,90) : "<b>"+m.reason+"</b> "+(m.detail||"")}`);
+    }
+  } else if (kind === "actuators" && p[7] === "cmd") {
+    const who = m.source ? m.source.id : "?";
+    logLine(`${m.ts ? hhmm(m.ts) : ""} → ${who} ${p[6]} ${m.params ? JSON.stringify(m.params) : (m._raw ? "<i>"+m._raw.slice(0,60)+"</i>" : "")}`, "muted");
+  } else if (topic.endsWith("/context/time")) { S.time = m; S.simT = Date.parse(m.sim_time)/1000;
+  } else if (topic.endsWith("/context/weather")) { S.weather = m;
+  } else if (topic.endsWith("/sim/clock")) { S.clock = m; S.simT = Math.max(S.simT, Date.parse(m.sim_time)/1000);
+    if (m.tick === 0) { S.hist = {}; S.gtHist = {}; }
+  } else if (topic.endsWith("/sim/ground_truth/occupancy")) { S.gt.occ = m.zones;
+  } else if (topic.endsWith("/sim/ground_truth/thermal")) { S.gt.thermal = m;
+    for (const [z,v] of Object.entries(m.temp_c)) addHist(S.gtHist, z, Date.parse(m.ts)/1000, v);
+  } else if (topic.endsWith("/sim/events")) {
+    if (m.event === "resident_move") return;
+    const extra = m.fault_type ? `${m.fault_type} ${m.device_ids.join(",")}` : (m.resident_id || m.device_id || m.reason || m.run_id || "");
+    logLine(`${hhmm(m.ts)} ⚡ <b>${m.event}</b> ${extra}`, "ev");
+  }
+}
+let dirty = false;
+setInterval(() => { if (dirty) { dirty = false; render(); } }, 250);
+function connect() {
+  const es = new EventSource("/events");
+  es.onopen = () => { const c = document.getElementById("conn"); c.textContent = "MQTT na żywo"; c.className = "pill"; };
+  es.onerror = () => { const c = document.getElementById("conn"); c.textContent = "brak połączenia"; c.className = "pill bad"; };
+  es.onmessage = e => { const d = JSON.parse(e.data); try { onMsg(d.topic, d.msg); } catch (err) { console.error(err, d); } dirty = true; };
+}
+async function post(path, body) {
+  const r = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+  return r.json();
+}
+function ctl(command, extra={}) { return post("/api/control", Object.assign({command}, extra)); }
+function restart() {
+  const seed = +document.getElementById("seedIn").value;
+  S.hist = {}; S.gtHist = {}; document.getElementById("log").innerHTML = "";
+  ctl("start", {seed});
+}
+function fault(active, fault_type, device_ids, params) { return post("/api/fault", {active, fault_type, device_ids, params}); }
+connect();
+</script>
+</body>
+</html>
