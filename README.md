@@ -142,8 +142,10 @@ docs/faza-2/            faza 2: podsumowanie wg wymagań i rubryki, prezentacja 
 | Narzędzie | Kto | Do czego |
 |---|---|---|
 | Claude Code (model Claude Opus 5.5, Anthropic) | Eryk Hadała (zlecający i weryfikujący) | Faza 2: analiza repozytorium i kontraktu z fazy 1, wygenerowanie kodu symulatora (`homemind/sim/`), walidacji `/cmd`, prostego agenta, wizualizatora, skryptów `eval/`, konfiguracji Dockera i Mosquitto, testów jednostkowych; zmiany w `contracts/api.md` i wpisy w `CHANGELOG.md`; szkic `docs/llm.md`, ADR, `CLAUDE.md` i tego README. Niezależny przegląd kodu PR fazy 2 i poprawki znalezionych błędów (takt 0 w lockstep, walidacja `sim/control`, SIGTERM, semantyka `brightness: 0`). Weryfikacja wygenerowanego kodu: testy jednostkowe, 3 przebiegi, test powtarzalności i izolacji ground truth, uruchomienie w Dockerze. |
+| Claude Code (model Claude Opus 5.5, Anthropic) | Tomasz Kurcon | Faza 2: przegląd konfiguracji Dockera przed demo (porty brokera i wizualizatora wystawione tylko na `localhost`), sprawdzenie repozytorium względem wymagań fazy 2 i uzupełnienie tej deklaracji. |
+| Cursor (tryb agenta, model Claude Opus 5.5) | zespół | Faza 1: przygotowanie kontraktu `contracts/api.md` i prezentacji (commit `b276f47` podpisany jako „Cursor Agent”). |
 
-_Do uzupełnienia przez zespół przed tagiem `faza-2`: pozostałe osoby i narzędzia (np. kto korzystał z czego w fazie 1 i przy przeglądzie kodu fazy 2)._
+Zespół korzysta z modelu Claude Opus 5.5: w fazie 1 przez Cursor, w fazie 2 przez Claude Code. Commity podpisane jako „Claude” lub „Cursor Agent” zostały wygenerowane przez te narzędzia na polecenie członków zespołu wskazanych w tabeli.
 
 ## Źródła
 
