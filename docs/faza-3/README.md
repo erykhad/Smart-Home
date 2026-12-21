@@ -2,6 +2,10 @@
 
 Termin: 19.12.2026, 23:59 · oceniany stan: tag `faza-3`. Uruchomienie: główny [README](../../README.md). Tu: wymagania → gdzie to jest.
 
+Prezentacja (12 slajdów): [`prezentacja.pdf`](prezentacja.pdf) (źródło: [`prezentacja.tex`](prezentacja.tex); kompilacja `xelatex prezentacja.tex` dwa razy albo `tectonic prezentacja.tex`; czcionki Liberation — inny katalog: `\def\hmfontdir{…}` przed `\input`).
+
+![Wizualizator: rozmowy agentów i odmowa guardiana przy prompt injection (S5, 07:57)](wizualizator.png)
+
 **Uruchomienie wariantu A:** `docker compose up --build` (albo `scripts/demo.sh`) → http://localhost:8080
 **Ewaluacja:** `python eval/faza3.py` → [`eval/results/faza3/`](../../eval/results/faza3) ([`summary.md`](../../eval/results/faza3/summary.md), komentarz: [`README.md`](../../eval/results/faza3/README.md))
 
