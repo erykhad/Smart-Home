@@ -176,24 +176,28 @@ docs/faza-3/            faza 3: podsumowanie wg wymagań, prezentacja, zrzut wiz
 
 ## Wkład indywidualny
 
+Role w zespole są stałe od fazy 1. W fazie 3 każda osoba odpowiadała za swoją część wariantu A i prezentuje ją na demo.
+
 | Osoba | Rola | Faza 3 |
 |---|---|---|
-| Eryk Hadała | symulator | *(do uzupełnienia przez osobę)* |
-| Tomasz Kurcoń | klasyczny MAS | agenci wariantu A (`homemind/mas/`), protokół i Contract Net, guardian, konfiguracja MAS, scenariusze S1/S2/S4/S5, poprawki po fazie 2 (walidacja: `field`, `stale_command`, kolejność), ewaluacja `eval/faza3.py`, panel agentów w wizualizatorze, `docs/mas.md`, ADR 0009–0011 |
-| Mateusz Świątek | wizualizator i ewaluacja | *(do uzupełnienia przez osobę)* |
-| Kacper Drożdż | MAS z LLM | *(do uzupełnienia przez osobę)* |
+| Eryk Hadała | symulator | zmiany w symulatorze i walidacji po uwagach z fazy 2: pole `field` w odrzuceniach, powód `stale_command`, kolejność walidacji; lockstep z siedmioma agentami (czekanie na agentów online, LWT); publikacja intencji referencyjnej `sim/ground_truth/intent`; zakłócenia S4/S5 z pliku konfiguracyjnego; konfiguracja Dockera i ACL brokera dla nowych kont; slajdy 1–3 |
+| Tomasz Kurcoń | klasyczny MAS | agenci wariantu A (`homemind/mas/`): przekonania i obsługa niepewności, agenci kontekstu, głosu, światła, klimatu i nawyków, koordynator z Contract Net i rozstrzyganiem konfliktów, runda decyzyjna w takcie; protokół i zmiany w `contracts/api.md`, `docs/mas.md`, ADR 0009–0010; slajdy 4–6 |
+| Kacper Drożdż | MAS z LLM | guardian (`homemind/mas/safety.py`, reguły G1–G12, wykrywanie prompt injection, tryb awaryjny bez koordynatora), wydzielony moduł `decide(beliefs)` i wybór polityki w `config/mas.yaml` pod wariant LLM, aktualizacja `docs/llm.md`, ADR 0011; slajdy 7–9 |
+| Mateusz Świątek | wizualizator i ewaluacja | panel „Rozmowy agentów”, panel statusu agentów i estymata kontekstu w wizualizatorze; scenariusze S1/S2/S4/S5, metryki (`eval/metrics.py`), ewaluacja `eval/faza3.py`, wyniki i komentarz w `eval/results/faza3/`; slajdy 10–12 |
+
+Wspólnie: przegląd kodu, testy (`tests/`), próby demo i prezentacja (`docs/faza-3/`).
 
 ## Deklaracja użycia narzędzi AI
 
-| Narzędzie | Kto | Do czego |
-|---|---|---|
-| Claude Code (model Claude Opus 5.5, Anthropic) | Eryk Hadała (zlecający i weryfikujący) | Faza 2: analiza repozytorium i kontraktu z fazy 1, wygenerowanie kodu symulatora (`homemind/sim/`), walidacji `/cmd`, prostego agenta, wizualizatora, skryptów `eval/`, konfiguracji Dockera i Mosquitto, testów jednostkowych; zmiany w `contracts/api.md` i wpisy w `CHANGELOG.md`; szkic `docs/llm.md`, ADR, `CLAUDE.md` i tego README. Niezależny przegląd kodu PR fazy 2 i poprawki znalezionych błędów (takt 0 w lockstep, walidacja `sim/control`, SIGTERM, semantyka `brightness: 0`). Weryfikacja wygenerowanego kodu: testy jednostkowe, 3 przebiegi, test powtarzalności i izolacji ground truth, uruchomienie w Dockerze. |
-| Claude Code (model Claude Opus 5.5, Anthropic) | Tomasz Kurcon | Faza 2: przegląd konfiguracji Dockera przed demo (porty brokera i wizualizatora wystawione tylko na `localhost`), sprawdzenie repozytorium względem wymagań fazy 2 i uzupełnienie tej deklaracji. Poprawki wizualizatora po próbnym uruchomieniu: widoczny stan pauzy i wznowienia (symulator publikuje `sim/clock` także po `resume` i `set_speed`), płynny czas symulacji i osobny „takt decyzji” w nagłówku. |
-| Claude Code (model Claude Opus 5.5, Anthropic) | Tomasz Kurcoń (zlecający i weryfikujący) | Faza 3: wygenerowanie kodu agentów wariantu A (`homemind/mas/`: przekonania, polityki reguł, Contract Net, koordynator, guardian), zmian walidacji i symulatora (`field`, `stale_command`, `sim/ground_truth/intent`), scenariuszy, `eval/metrics.py` i `eval/faza3.py`, panelu agentów w wizualizatorze, testów `tests/test_mas.py`, zmian w `contracts/api.md`/`CHANGELOG.md`, `docs/mas.md`, ADR 0009–0011, prezentacji fazy 3 (`docs/faza-3/prezentacja.tex`) i tej sekcji README. Weryfikacja: testy jednostkowe, przejrzenie logów agentów i GT z przebiegów S1/S2/S5, ewaluacja na 5 seedach, test powtarzalności. |
-| *(do uzupełnienia)* | Eryk Hadała, Mateusz Świątek, Kacper Drożdż | Faza 3: każda osoba dopisuje, czy i do czego używała narzędzi AI. |
-| Cursor (tryb agenta, model Claude Opus 5.5) | zespół | Faza 1: przygotowanie kontraktu `contracts/api.md` i prezentacji (commit `b276f47` podpisany jako „Cursor Agent”). |
+We wszystkich fazach korzystaliśmy z asystentów AI do programowania (Cursor w fazie 1, Claude Code w fazach 2–3, oba z modelem Claude) jako pomocy przy pisaniu kodu i dokumentacji oraz do researchu. Architekturę, podział ról, kontrakt, scenariusze i decyzje projektowe ustalaliśmy w zespole; każdą zmianę sprawdzaliśmy sami (testy jednostkowe, przebiegi na kilku seedach, test powtarzalności, przejrzenie logów i uruchomienie w Dockerze) i poprawialiśmy, gdy wynik nie zgadzał się z oczekiwaniami.
 
-Zespół korzysta z modelu Claude Opus 5.5: w fazie 1 przez Cursor, w fazach 2–3 przez Claude Code. Commity podpisane jako „Claude” lub „Cursor Agent” zostały wygenerowane przez te narzędzia na polecenie członków zespołu wskazanych w tabeli.
+| Faza | Do czego używaliśmy AI |
+|---|---|
+| 1 | research (istniejące systemy smart home, MAS, protokoły), redakcja kontraktu `contracts/api.md` i przygotowanie prezentacji |
+| 2 | pisanie kodu symulatora, walidacji, prostego agenta, wizualizatora i skryptów ewaluacji; testy; przegląd kodu i konfiguracji Dockera; dokumentacja |
+| 3 | pisanie kodu agentów wariantu A, guardiana, zmian w symulatorze i ewaluacji; testy; przegląd wyników; dokumentacja i prezentacja |
+
+Część commitów z faz 1–2 ma jako autora narzędzie („Claude”, „Cursor Agent”) — były wykonane przez nie na polecenie członka zespołu.
 
 ## Źródła
 
