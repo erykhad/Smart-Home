@@ -1,19 +1,36 @@
-# ACL brokera HomeMind (faza 2).
+# ACL brokera HomeMind (faza 3).
 # Agenci decyzyjni NIE mają dostępu do sim/* (ground truth, zakłócenia, zegar symulatora).
+# Na /cmd publikuje wyłącznie guardian (wariant A/LLM) albo prosty agent fazy 2 (punkt odniesienia).
 
 # symulator: wszystko w przestrzeni homemind/v1
 user sim
 topic readwrite homemind/v1/#
 
-# agenci (oba warianty MAS + prosty agent fazy 2): tylko czujniki, kontekst, stany, kanały agentów
+# agenci wariantu A i LLM (context, voice, lighting, climate, habits, coordinator): bez prawa zapisu /cmd
 user agent
+topic read homemind/v1/+/sensors/#
+topic read homemind/v1/+/context/#
+topic write homemind/v1/+/context/#
+topic read homemind/v1/+/actuators/+/+/+/state
+topic readwrite homemind/v1/+/agents/#
+topic readwrite homemind/v1/+/llm/#
+topic write homemind/v1/+/commands/user
+
+# guardian: jak agent + jedyne prawo zapisu na /cmd
+user guardian
 topic read homemind/v1/+/sensors/#
 topic read homemind/v1/+/context/#
 topic read homemind/v1/+/actuators/+/+/+/state
 topic write homemind/v1/+/actuators/+/+/+/cmd
 topic readwrite homemind/v1/+/agents/#
-topic readwrite homemind/v1/+/llm/#
-topic write homemind/v1/+/commands/user
+
+# prosty agent fazy 2 (punkt odniesienia w ewaluacji): czujniki, kontekst, stany, /cmd
+user baseline
+topic read homemind/v1/+/sensors/#
+topic read homemind/v1/+/context/#
+topic read homemind/v1/+/actuators/+/+/+/state
+topic write homemind/v1/+/actuators/+/+/+/cmd
+topic readwrite homemind/v1/+/agents/#
 
 # wizualizator: czyta wszystko (diagnostyka), steruje tylko sim/control i sim/faults
 user viz

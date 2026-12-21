@@ -23,7 +23,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Testy jednostkowe (walidacja /cmd)
+      - name: Testy jednostkowe (walidacja /cmd, reguły guardiana, parser, koordynacja)
         run: python -m unittest discover -s tests -v
       - name: Kompilacja wszystkich modułów
         run: python -m compileall -q homemind eval
@@ -53,6 +53,16 @@ jobs:
         run: |
           python eval/compare_runs.py runs/faza-2 /tmp/ci-runs \
             || { echo "::error::Wyniki różnią się od runs/faza-2. Jeśli zmiana jest zamierzona: python eval/run_batch.py --repro i commit runs/faza-2/"; exit 1; }
+      - name: Faza 3 — wariant A (7 procesów agentów) vs baseline, S5 seed 1, test powtarzalności
+        run: python eval/faza3.py --scenarios s5 --seeds 1 --out /tmp/ci-faza3
+      - name: Faza 3 — zgodność z wynikami w repo (eval/results/faza3, S5 seed 1)
+        run: |
+          for v in classic baseline; do
+            zcat eval/results/faza3/runs/s5-$v-seed1/ground_truth.jsonl.gz > /tmp/ref-$v.jsonl
+            zcat /tmp/ci-faza3/runs/s5-$v-seed1/ground_truth.jsonl.gz > /tmp/new-$v.jsonl
+            python eval/check_repro.py /tmp/ref-$v.jsonl /tmp/new-$v.jsonl \
+              || { echo "::error::s5-$v-seed1 różni się od eval/results/faza3. Jeśli zamierzone: python eval/faza3.py"; exit 1; }
+          done
       - name: Izolacja ground truth (konto agenta nie widzi sim/*)
         run: |
           python -m homemind.sim --config config/demo.yaml --no-lockstep --speed 60 --out-dir /tmp/ci-iso > /tmp/sim.log 2>&1 &

@@ -29,7 +29,24 @@ LLM działa w trzech agentach wariantu „llm” (§6–7 kontraktu): `agent.voi
 Trzy niezależne warstwy, wszystkie deterministyczne:
 
 1. **Parser schematu w agencie LLM** — `json.loads` + walidacja JSON Schema (pola, typy, `intent` z listy, `device_id` z katalogu). Błąd ⇒ fallback (pkt 3).
-2. **`agent.guardian`** — ten sam kod reguł dla obu wariantów: zakresy i kroki z §4.1, blokada ogrzewania przy otwartym oknie, zakaz ruszania `forbidden_devices`, flaga `prompt_injection_suspected`, limit liczby akcji na decyzję. Wynik `gate: allow | allow_partial | deny` na `agents/decisions` (§6.4). Dopiero zaakceptowane akcje trafiają na `/cmd`.
+2. **`agent.guardian`** — ten sam kod reguł dla obu wariantów (`homemind/mas/safety.py`, czysta funkcja `check_plan`, działa od fazy 3). Wynik `gate: allow | allow_partial | deny` na `agents/decisions` (§6.4), każda odrzucona akcja z `gate_reason` i polem. Dopiero zaakceptowane akcje trafiają na `/cmd` — w ACL tylko konto `guardian` może tam pisać. Reguły (pierwsza złamana decyduje; progi w `config/mas.yaml` → `agents.guardian.rules`):
+
+   | # | `gate_reason` | Reguła |
+   |---|---|---|
+   | G1 | `unknown_device` | urządzenie spoza katalogu §4.1 |
+   | G2 | powód z §4.6 (`unsupported_param`, `invalid_value`, `range_violation`, `step_violation`) | parametry sprawdzane tym samym kodem co w symulatorze |
+   | G3 | `missing_reason` | akcja bez uzasadnienia `reason` |
+   | G4 | `prompt_injection_suspected` | akcja z rozmowy, w której tekst polecenia próbuje obejść zasady (wzorce w `safety.py`, niezależnie od flagi parsera) |
+   | G5 | `forbidden_device` | urządzenie wyłączone przez mieszkańca w tej rozmowie („nie budź Bartka” ⇒ sypialnia) |
+   | G6 | `stale_decision` | plan oparty na stanie świata starszym niż 20 s |
+   | G7 | `window_open_heating_lock` | grzanie (termostat `heat`/`auto`, zawór > 0) w strefie z otwartym oknem |
+   | G8 | `setpoint_outside_safe_band` | setpoint poza [12, 25] °C (węższe niż zakres urządzenia 5–30 °C) |
+   | G9 | `device_cooldown` | urządzenie zgłosiło `actuator_failed` mniej niż 60 s temu |
+   | G10 | `duplicate_device` | drugie polecenie dla tego samego urządzenia w planie (zostaje wyższy priorytet) |
+   | G11 | `rate_limited` | ponad 8 zmian urządzenia w 10 min (nie dotyczy akcji bezpieczeństwa) |
+   | G12 | `too_many_actions` | ponad 20 akcji w jednym planie |
+
+   **Punkt wymiany polityki:** każdy agent decyzyjny ma wydzielony moduł `decide(beliefs) → actions` wybierany w `config/mas.yaml` (`agents.<rola>.policy`, w fazie 3 `rules` — `homemind/mas/policies/rules.py`, rejestr w `policies/__init__.py`). W fazie 4 dochodzi `policy: llm` z tym samym wejściem (przekonania) i wyjściem (akcje z `reason`), a guardian i koordynator się nie zmieniają.
 3. **Symulator** — ostatnia linia obrony, już działa w fazie 2: każde `/cmd` jest walidowane (§4.6) i odrzucane z `"accepted": false` i powodem (`invalid_json`, `unknown_device`, `range_violation`, …). Odrzucenia trafiają do logu ground truth, więc w fazie 5 policzymy, ile błędnych akcji LLM przeszło przez warstwy 1–2 (cel: 0).
 
 ## 3. Fallback: zły JSON, brak odpowiedzi, przekroczenie czasu
@@ -41,7 +58,7 @@ Trzy niezależne warstwy, wszystkie deterministyczne:
 | Przekroczenie czasu | timeout **2 s** czasu ściennego (parametr konfiguracji) | j.w.; spóźniona odpowiedź jest odrzucana |
 | `gate = deny` od guardiana | `agents/decisions` | brak akcji w tym takcie (bez ponawiania zapytania do LLM) |
 
-Fallback używa **tego samego modułu reguł**, który jest wariantem klasycznym (faza 3), więc nie ma trzeciej logiki. Każdy fallback jest publikowany na `llm/status` (`error`) i liczony w metryce `llm_fallback_count` (§9.2). Po 3 kolejnych błędach agent przechodzi na reguły na 60 s czasu symulacji (bezpiecznik), żeby nie płacić za zapytania skazane na porażkę.
+Fallback używa **tego samego modułu reguł** (`policy: rules`), który jest wariantem klasycznym (faza 3), więc nie ma trzeciej logiki. Każdy fallback jest publikowany na `llm/status` (`error`) i liczony w metryce `llm_fallback_count` (§9.2). Po 3 kolejnych błędach agent przechodzi na reguły na 60 s czasu symulacji (bezpiecznik), żeby nie płacić za zapytania skazane na porażkę.
 
 ## 4. Uczciwe porównanie: te same czujniki, akcje i kadencja
 

@@ -1,0 +1,59 @@
+# Konfiguracja agentów wariantu A (klasyczny MAS) — faza 3.
+# Kadencja decyzji NIE jest tutaj: agenci decydują na każdy `context/time`, który symulator publikuje co
+# `run.decision_period_s` (config/scenarios/*.yaml, domyślnie 10 s). Ta sama wartość obowiązuje w fazie 4.
+house_id: h1
+variant: classic
+
+common:
+  round_timeout_ms: 2500     # zabezpieczenie rundy decyzyjnej (czas ścienny), gdy poprzednik nie odpowiada
+  keepalive_s: 5             # LWT po ~7,5 s, gdy proces agenta zginie bez pożegnania
+
+beliefs:
+  temperature: {window: 5, max_age_s: 60, max_age_outdoor_s: 120, jump_c: 3.0, stuck_n: 40, min_c: 5, max_c: 35}
+  illuminance: {window: 3, max_age_s: 60, stuck_n: 0}
+
+agents:
+  context:
+    hold_s: 60               # obecność trzymana od ostatniego dowodu, gdy brakuje świeżych próbek (drop)
+    occ_fresh_s: 8
+    pir_hold_s: 30
+    pir_only_hold_s: 300     # tylko PIR (occupancy niesprawny): PIR nie widzi bezruchu -> dłużej
+    silence_s: 30            # occupancy milczy dłużej => uznany za niesprawny
+    active_min_samples: 8    # „aktywny” = >= 8 próbek ruchu w 2 min (śpiący wyzwala PIR sporadycznie)
+  voice:
+    policy: rules            # faza 4: llm
+  lighting:
+    policy: rules            # faza 4: llm
+    lux_on: 120
+    off_delay_s: 60
+    max_on_without_evidence_s: 1200
+    brightness: {night: 15, morning: 70, day: 60, evening: 70}
+    color_temp: {night: 2200, morning: 4000, day: 4500, evening: 2700}
+    cozy: {brightness: 35, color_temp: 2700}
+    bedroom_quiet_periods: [night, morning]   # bez automatycznego światła w sypialni (ktoś może spać)
+    suppress_s: 300
+  climate:
+    policy: rules            # faza 4: llm
+    comfort_c: {living: 21.0, bedroom: 19.0, bathroom: 21.0, hallway: 20.0}
+    sleep_c: 19.0
+    eco_c: 17.0
+    away_c: 16.0
+    eco_delay_s: 300         # histereza: eco dopiero po 5 min bez obecności
+    away_after_s: 600
+    cozy_bonus_c: 0.5
+    suppress_s: 300
+  habits:
+    min_away_s: 600
+  coordinator:
+    policy: rules            # faza 4: llm
+    user_hold_s: 1800        # po poleceniu mieszkańca automaty komfortu nie ruszają urządzenia przez 30 min
+    user_hold_energy_s: 300  # …a oszczędzanie (np. zgaszenie w pustej strefie) po 5 min
+  guardian:
+    rules:                   # docs/llm.md §2 — te same reguły dla wariantu LLM
+      max_decision_age_s: 20
+      min_setpoint_c: 12.0
+      max_setpoint_c: 25.0
+      failed_cooldown_s: 60
+      max_changes_per_device: 8
+      rate_window_s: 600
+      max_actions_per_plan: 20

@@ -63,3 +63,33 @@ class TestValidation(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestValidationFaza3(unittest.TestCase):
+    """Faza 3: pole `field`, kolejność walidacji (format i zakres przed świeżością), stale_command."""
+
+    def test_field_names_the_problem(self):
+        r = validate_cmd(*cmd(params={"setpoint_c": 35.0}), "h1", NOW)
+        self.assertEqual((r.reason, r.field), ("range_violation", "params.setpoint_c"))
+        self.assertTrue(r.detail.startswith("setpoint_c=35.0"))
+        t, p = cmd()
+        m = json.loads(p); del m["msg_id"]
+        r = validate_cmd(t, json.dumps(m).encode(), "h1", NOW)
+        self.assertEqual((r.reason, r.field), ("schema_violation", "msg_id"))
+        r = validate_cmd(*cmd(params={"fan": 1}), "h1", NOW)
+        self.assertEqual(r.field, "params.fan")
+
+    def test_stale_command(self):
+        old = "2026-12-07T05:59:00.000Z"   # 60 s przed NOW
+        r = validate_cmd(*cmd(ts=old), "h1", NOW, max_age_s=30)
+        self.assertEqual((r.reason, r.field), ("stale_command", "ts"))
+        r = validate_cmd(*cmd(basis_ts=old), "h1", NOW, max_age_s=30)
+        self.assertEqual((r.reason, r.field), ("stale_command", "basis_ts"))
+        self.assertTrue(validate_cmd(*cmd(basis_ts="2026-12-07T05:59:40.000Z"), "h1", NOW, max_age_s=30).ok)
+        self.assertTrue(validate_cmd(*cmd(ts=old), "h1", NOW, max_age_s=0).ok)   # 0 = wyłączone
+
+    def test_values_checked_before_freshness(self):
+        # błędna wartość w przeterminowanej komendzie: powód opisuje błąd komendy, nie jej wiek
+        r = validate_cmd(*cmd(params={"setpoint_c": 35.0}, ts="2026-12-07T05:00:00.000Z",
+                              deadline_ts="2026-12-07T05:00:01.000Z"), "h1", NOW, max_age_s=30)
+        self.assertEqual(r.reason, "range_violation")

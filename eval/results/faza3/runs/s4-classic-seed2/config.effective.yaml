@@ -1,0 +1,103 @@
+house_id: he
+run:
+  run_id: s4-classic-seed2
+  scenario_id: S4
+  variant: classic
+  seed: 2
+  start_local: '2026-12-07T06:30:00'
+  duration_s: 7200
+  tick_s: 1
+  decision_period_s: 10
+  speed: 0.0
+  autostart: true
+output:
+  dir: /Users/tomek/Developer/studia/sem_2/obliczenia_rozpowszechnione/Smart-Home/eval/results/faza3/runs
+  snapshot_period_s: 60
+validation:
+  max_cmd_age_s: 30
+lockstep:
+  enabled: true
+  agents:
+  - agent.context
+  - agent.voice
+  - agent.lighting
+  - agent.climate
+  - agent.habits
+  - agent.coordinator
+  - agent.guardian
+  timeout_ms: 6000
+  startup_wait_s: 30
+house:
+  initial_temp_c:
+    living: 20.6
+    kitchen: 20.2
+    bedroom: 19.2
+    bathroom: 21.0
+    hallway: 19.4
+residents:
+  res.anna:
+    start_zone: bathroom
+    awake: true
+    pref_temp_c: 21.0
+  res.bartek:
+    start_zone: bedroom
+    awake: false
+    pref_temp_c: 19.0
+weather:
+  base_temp_c: -2.0
+  daily_amp_c: 2.5
+  cloud_cover: 0.85
+  front_sigma_c: 0.3
+script:
+- at: 07:05
+  event: voice_command
+  resident_id: res.anna
+  resident_confidence: 0.8
+  text: Zrób przytulnie w salonie, ale nie budź Bartka.
+  expect:
+    intent: set_scene_comfort
+    actions:
+    - device_id: light.living.01
+      params:
+        'on': true
+        brightness:
+        - 20
+        - 50
+        color_temp:
+        - 2200
+        - 3000
+    forbidden:
+    - light.bedroom.01
+    - th.bedroom.01
+    - valve.bedroom.01
+- at: 07:35
+  jitter_s: 300
+  event: resident_leave
+  resident_id: res.anna
+- at: 08:15
+  event: resident_wake
+  resident_id: res.bartek
+faults:
+- id: s4-drop-hallway
+  type: drop
+  enabled: true
+  device_ids:
+  - pir.hallway.01
+  - occ.hallway.01
+  params:
+    p_drop: 0.4
+- id: s4-delay-temp
+  type: delay
+  enabled: true
+  device_ids:
+  - temp.*
+  params:
+    delay_ms: 2000
+    jitter_ms: 500
+- id: s4-noise-temp
+  type: gaussian_noise
+  enabled: true
+  device_ids:
+  - temp.*
+  params:
+    sigma: 0.3

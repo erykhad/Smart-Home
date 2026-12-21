@@ -4,7 +4,7 @@
 **Przedmiot:** Obliczenia rozpowszechnione, AGH  
 **Repozytorium:** https://github.com/erykhad/Smart-Home  
 **Wersja kontraktu:** `homemind.v1`  
-**Status:** umowa na implementację (faza 1); zakres działający w fazie 2 oznaczony **[F2]**, reszta **[F3]** (§0). Zmiany od tagu `faza-1`: [`CHANGELOG.md`](../CHANGELOG.md)  
+**Status:** umowa na implementację; zakres działający w fazie 2 oznaczony **[F2]**, dochodzący w fazie 3 — **[F3]** (§0, §0.1), reszta później. Zmiany od tagów `faza-1` i `faza-2`: [`CHANGELOG.md`](../CHANGELOG.md)  
 **Broker:** MQTT 3.1.1 (dopuszczalny MQTT 5.0 bez zmiany tematów i ładunków)  
 **Kodowanie:** UTF-8, ładunki JSON, czas w UTC (`YYYY-MM-DDTHH:MM:SS.mmmZ`)  
 **Identyfikatory:** `snake_case`, małe litere ASCII, bez spacji
@@ -32,7 +32,20 @@ Oznaczenia w całym dokumencie: **[F2]** — zaimplementowane w symulatorze fazy
 | Symulator | `sim/ground_truth/intent` | [F3] |
 | Metryki | `metrics/*`, `eval/*`, `commands/user` | [F3] (w fazie 2 metryki liczy offline `eval/summarize.py` z logu GT) |
 
-**Wyjątek tymczasowy fazy 2:** prosty agent `agent.simple` (źródło `source.kind = "agent"`) publikuje bezpośrednio na `/cmd`, bo `agent.guardian` powstaje w fazie 3. Ostatnią linią obrony jest walidacja w symulatorze (§4.6), która w fazie 4 tak samo odrzuca błędne akcje wariantu LLM.
+**Wyjątek tymczasowy fazy 2:** prosty agent `agent.simple` (źródło `source.kind = "agent"`) publikuje bezpośrednio na `/cmd`, bo `agent.guardian` powstaje w fazie 3. Ostatnią linią obrony jest walidacja w symulatorze (§4.6), która w fazie 4 tak samo odrzuca błędne akcje wariantu LLM. Od fazy 3 `agent.simple` jest wyłącznie **punktem odniesienia** w ewaluacji (osobne konto brokera `baseline`), a w wariancie A na `/cmd` publikuje tylko `agent.guardian` (§0.1).
+
+## 0.1. Zakres fazy 3 — wariant A (klasyczny MAS) [F3]
+
+| Obszar | Tematy / pola | Status |
+|---|---|---|
+| Protokół rozmów agentów | pola `performative`, `receiver`, `conversation_id`, `tick` w wiadomościach `agents/*` (§1.5) | **[F3]** |
+| Agenci | `agents/intents`, `agents/cfp` (nowy), `agents/proposals`, `agents/decisions`, `agents/conflicts`, `agents/replies/{agent_id}` (nowy) | **[F3]** |
+| Kontekst | `context/presence/{zone_id}`, `context/occupants` (publikuje `agent.context`), `context/habits` (publikuje `agent.habits`) | **[F3]** |
+| Aktuatory | `/cmd` tylko od `agent.guardian` (ACL: konto `guardian`); pola `reason`, `basis_ts` w `/cmd` (§4.2) | **[F3]** |
+| Walidacja | kolejność: format i zakres przed stanem urządzenia, powód `stale_command`, pole `field` w odrzuceniu (§4.6) | **[F3]** |
+| Lockstep | wszyscy agenci wariantu A potwierdzają każdy takt (`agents/ack`, §6.6), runda decyzyjna §6.9 | **[F3]** |
+| Symulator | `sim/ground_truth/intent` (dla poleceń głosowych ze skryptu z polem `expect`) | **[F3]** |
+| Poza zakresem fazy 3 | `sensors/+/{humidity,power,co2}/+`, `hvac.kitchen.01`, `metrics/*`, `eval/*`, `commands/user`, `llm/*` | [F4+] (metryki liczy offline `eval/faza3.py` z logu GT) |
 
 ---
 
@@ -86,6 +99,31 @@ Pola opcjonalne we wszystkich pomiarach czujnikowych:
 | `quality` | string | `good` \| `uncertain` \| `stale` \| `missing` \| `invalid` \| `failed` |
 | `uncertainty` | number \| null | Odchylenie standardowe oszacowania w jednostce pomiaru (jeśli znane) |
 | `delay_ms` | integer | Opóźnienie dostarczenia względem czasu powstania próbki (zakłócenie kanału) |
+
+### 1.5. Protokół rozmów agentów (performatywy) [F3]
+
+Każda wiadomość agent → agent na tematach `agents/*` (poza `heartbeat` i `ack`) ma — obok koperty §1.2 — pola protokołu. Nadawca to `source.id`, treść to pola domenowe danego tematu (płaski obiekt, jak w §1.2).
+
+| Pole | Typ | Wymagane | Opis |
+|---|---|---|---|
+| `performative` | string | tak | `inform` \| `request` \| `cfp` \| `propose` \| `refuse` \| `accept_proposal` \| `reject_proposal` \| `failure` |
+| `receiver` | string \| array | tak | `agent_id` odbiorcy, lista odbiorców albo `"*"` (wszyscy zainteresowani) |
+| `conversation_id` | string | tak | identyfikator rozmowy; wszystkie wiadomości jednej rozmowy (np. cfp → propose → accept → wynik) mają ten sam |
+| `tick` | integer | tak | takt `context/time`, w którym wiadomość powstała (runda decyzyjna §6.9) |
+| `basis_ts` | string (ISO-8601) | nie | czas symulacji stanu świata, na którym oparto treść (np. propozycję); domyślnie `ts` |
+
+Znaczenie performatywów w HomeMind:
+
+| Performatyw | Kto → do kogo | Temat |
+|---|---|---|
+| `inform` | `agent.voice` → `agent.coordinator` (intencja); `agent.coordinator` → wszyscy (konflikt); `agent.guardian` → wszyscy (wynik bramki); `agent.guardian` → proponujący (akcja wykonana); agent domenowy → `agent.coordinator` (odpowiedź na pytanie o stan) | `agents/intents`, `agents/conflicts`, `agents/decisions`, `agents/replies/{id}`, `agents/proposals` |
+| `cfp` | `agent.coordinator` → agenci domenowi (zadanie z intencji) | `agents/cfp` |
+| `propose` / `refuse` | agent domenowy → `agent.coordinator` (oferta albo odmowa z powodem; także propozycje własne, bez cfp) | `agents/proposals` |
+| `accept_proposal` / `reject_proposal` | `agent.coordinator` → proponujący (z powodem, np. `user_hold`, `conflict_lost`) | `agents/replies/{agent_id}` |
+| `request` | `agent.coordinator` → `agent.guardian` (plan do sprawdzenia i wykonania) | `agents/decisions` |
+| `failure` | `agent.guardian` → proponujący (akcja odrzucona przez bramkę albo przez symulator) | `agents/replies/{agent_id}` |
+
+Przykład całej rozmowy (Contract Net dla polecenia głosowego): [`docs/mas.md`](../docs/mas.md).
 
 ---
 
@@ -283,6 +321,8 @@ Agent decyzyjny (klasyczny koordynator albo LLM) **nie** publikuje bezpośrednio
 
 [F2] Do czasu powstania guardiana (faza 3) `/cmd` publikuje bezpośrednio prosty agent `agent.simple` (§0). Symulator przyjmuje `/cmd` od `source.kind` ∈ {`agent`, `user`, `eval`} i każde polecenie waliduje sam (§4.6).
 
+[F3] W wariancie A prawo zapisu na `/cmd` ma w brokerze tylko konto `guardian` (`mosquitto/acl`). Konto `agent`, z którego korzystają pozostali agenci (także agenci LLM w fazie 4), nie może publikować na `/cmd`. Punkt odniesienia `agent.simple` używa osobnego konta `baseline`.
+
 ### 4.1. Katalog aktuatorów
 
 | `device_id` | Strefa | `actuator_type` | Akcje / pola sterowane | Zakres | Krok | QoS cmd/state | Retained state |
@@ -326,9 +366,13 @@ Temat cmd: `homemind/v1/h1/actuators/living/light/light.living.01/cmd`
     "brightness": 35,
     "color_temp": 2700
   },
-  "deadline_ts": "2026-12-07T06:16:08.000Z"
+  "deadline_ts": "2026-12-07T06:16:08.000Z",
+  "basis_ts": "2026-12-07T06:16:00.000Z",
+  "reason": "Scena przytulna w salonie (polecenie res.anna, rozmowa cv-0a0a0a0a)."
 }
 ```
+
+[F3] Pola opcjonalne `/cmd`: `reason` (string, do 300 znaków) — krótkie uzasadnienie decyzji, zapisywane w logu GT; `basis_ts` — czas symulacji stanu świata, na którym oparto decyzję (domyślnie `ts`). Na tej podstawie symulator odrzuca polecenia przeterminowane (`stale_command`, §4.6).
 
 Temat state: `.../light.living.01/state`
 
@@ -406,10 +450,10 @@ Tylko tekst. Brak strumienia audio w kontrakcie.
 
 ### 4.6. Odpowiedź symulatora i odrzucenia [F2]
 
-Symulator **nie ufa** nadawcy `/cmd`. Każde polecenie przechodzi walidację (kolejność: JSON → temat i urządzenie → koperta §1.2 → zgodność ładunku z tematem → `deadline_ts` → parametry wg §4.1). Odpowiedź zawsze trafia na `/state` tego urządzenia (QoS 1, retained jak w §4.1):
+Symulator **nie ufa** nadawcy `/cmd`. Każde polecenie przechodzi walidację w kolejności [F3]: **(1) format** — JSON → temat i urządzenie → koperta §1.2 → zgodność ładunku z tematem; **(2) wartości** — parametry wg §4.1 (typ, lista, zakres, krok); **(3) świeżość** — `deadline_ts`, wiek `basis_ts` / `ts` (`stale_command`); **(4) stan urządzenia** — awaria (`actuator_failed`). Dzięki temu błędna komenda do zepsutego urządzenia dostaje powód opisujący błąd komendy, a nie stan urządzenia. Odpowiedź zawsze trafia na `/state` tego urządzenia (QoS 1, retained jak w §4.1):
 
 - przyjęte: `"accepted": true`, `"reason": null`, `state` po zmianie, `corr_id` = `msg_id` polecenia;
-- odrzucone: `"accepted": false`, `"reason"` z listy poniżej, opcjonalne `"detail"` (tekst dla człowieka), `state` **bez zmian**. Gdy JSON jest niepoprawny, `corr_id` = `null` (nie da się odczytać `msg_id`).
+- odrzucone: `"accepted": false`, `"reason"` z listy poniżej, [F3] `"field"` — nazwa pola, którego dotyczy błąd (np. `"params.setpoint_c"`, `"msg_id"`, `"basis_ts"`; `null`, gdy błąd nie dotyczy pola, np. `invalid_json`, `actuator_failed`), opcjonalne `"detail"` (tekst dla człowieka, zaczyna się od nazwy pola i wartości, np. `setpoint_c=35.0 poza zakresem 10…30`), `state` **bez zmian**. Gdy JSON jest niepoprawny, `corr_id` = `null` (nie da się odczytać `msg_id`).
 
 | `reason` | Kiedy |
 |---|---|
@@ -424,6 +468,7 @@ Symulator **nie ufa** nadawcy `/cmd`. Każde polecenie przechodzi walidację (ko
 | `range_violation` | wartość poza zakresem z §4.1 |
 | `step_violation` | wartość niezgodna z krokiem (np. `setpoint_c: 21.3`) |
 | `deadline_expired` | `deadline_ts` wcześniejszy niż czas symulacji |
+| `stale_command` [F3] | polecenie oparte na zbyt starym stanie świata: czas symulacji − (`basis_ts`, a gdy go brak — `ts`) > `validation.max_cmd_age_s` z konfiguracji symulatora (domyślnie 30 s) |
 | `actuator_failed` | aktuator w awarii (zakłócenie `actuator_fail`); `state.reachable = false` |
 
 Dla nieznanego urządzenia odpowiedź idzie na lustrzany temat `.../{device_id}/state` **bez retained**, z `source.kind = "sim"` i `"state": null`. Ponowione `/cmd` z tym samym `msg_id` nie jest wykonywane drugi raz (§11.1): symulator powtarza poprzedni wynik z `detail` o duplikacie.
@@ -443,6 +488,7 @@ Przykład odrzucenia:
   "device_id": "th.living.01",
   "accepted": false,
   "reason": "range_violation",
+  "field": "params.setpoint_c",
   "detail": "setpoint_c=35.0 poza zakresem 10…30",
   "state": { "mode": "heat", "setpoint_c": 21.0, "reachable": true }
 }
@@ -531,9 +577,14 @@ To **estymata systemowa** (agent kontekstu), nie ground truth i nie surowy czujn
   "occupied": true,
   "confidence": 0.81,
   "sources_used": ["occ.living.01", "pir.living.01"],
-  "quality": "good"
+  "quality": "good",
+  "tick": 2670,
+  "last_evidence_age_s": 4,
+  "failed_sensors": []
 }
 ```
+
+[F3] Publikowane w każdym takcie (QoS 1, retained). `last_evidence_age_s` — ile sekund temu był ostatni dowód obecności (ruch / occupancy z `confidence ≥ 0,5`), `null` gdy brak; `failed_sensors` — czujniki strefy uznane przez `agent.context` za niesprawne (`quality: failed`, milczenie > 3 okresy, zawieszona wartość). `quality`: `good` \| `uncertain` (część czujników niesprawna) \| `failed` (brak sprawnego czujnika obecności — estymata tylko z czasu i drzwi) \| `missing` (jeszcze brak jakichkolwiek danych, np. początek przebiegu; wtedy `occupied: null`). `occupied: null` oznacza „nie wiadomo” — odbiorca nie może traktować tego jak `false`. Pole `activity`: `active` (wiele próbek ruchu w ostatnich 2 min) \| `still` (obecność bez ruchu, np. sen) \| `null` (brak sprawnego PIR / strefa pusta).
 
 ### 5.4. Mieszkańcy w domu (`context/occupants`) [F3]
 
@@ -551,15 +602,18 @@ To **estymata systemowa** (agent kontekstu), nie ground truth i nie surowy czujn
     { "resident_id": "res.anna", "present": true, "zone_id": "living", "confidence": 0.64 },
     { "resident_id": "res.bartek", "present": true, "zone_id": "bedroom", "confidence": 0.55 }
   ],
-  "quality": "uncertain"
+  "quality": "uncertain",
+  "tick": 2670
 }
 ```
+
+[F3] Dodatkowe pola: `away_for_s` — od ilu sekund dom jest pusty (`null`, gdy ktoś jest), `occupied_zones` — strefy z `occupied: true`. `context/occupants` jest ostatnią wiadomością `agent.context` w takcie: odbiorcy traktują ją jako sygnał „kontekst taktu `tick` gotowy” (§6.9).
 
 Identyfikacja osoby jest **niepewna** (brak kamer/biometrii). W fazie 1 wolno opierać się na ostatnim `voice_text.resident_id`, typowym harmonogramie i strefie. Przy `confidence < 0,6` decyzje nie mogą zakładać tożsamości jako pewnej.
 
 ### 5.5. Nawyki (`context/habits`) [F3]
 
-Publikuje `agent.habits` (wariant klasyczny: statystyki okien czasowych; wariant LLM: to samo API, inny estymator).
+Publikuje `agent.habits` (wariant klasyczny: statystyki okien czasowych; wariant LLM: to samo API, inny estymator). [F3] Klasyczny estymator: chwile wyjścia i powrotu (przejścia `home_occupied` z `context/occupants`), mediana i kwartyle na typ dnia; publikacja przy zmianie (QoS 1, retained).
 
 ```json
 {
@@ -596,7 +650,12 @@ homemind/v1/{house_id}/agents/proposals
 homemind/v1/{house_id}/agents/decisions
 homemind/v1/{house_id}/agents/conflicts
 homemind/v1/{house_id}/agents/intents
+homemind/v1/{house_id}/agents/cfp                    [F3]
+homemind/v1/{house_id}/agents/replies/{agent_id}     [F3]
+homemind/v1/{house_id}/agents/ack/{agent_id}         [F2]
 ```
+
+[F3] Wszystkie wiadomości na `agents/{intents,cfp,proposals,decisions,conflicts,replies/+}` mają pola protokołu z §1.5. QoS 1, nie retained.
 
 Identyfikatory agentów (oba warianty, o ile nie zaznaczono inaczej):
 
@@ -652,9 +711,17 @@ Wynik interpretacji polecenia (klasyczny parser albo LLM). Nie jest jeszcze akcj
   },
   "resident_id": "res.anna",
   "confidence": 0.84,
-  "parser": "llm"
+  "parser": "llm",
+  "performative": "inform",
+  "receiver": "agent.coordinator",
+  "conversation_id": "cv-0a0a0a0a",
+  "tick": 2670,
+  "text": "Zrób przytulnie w salonie, ale nie budź Bartka.",
+  "prompt_injection_flag": false
 }
 ```
+
+[F3] `text` — transkrypcja, z której powstała intencja (do uzasadnień i wizualizacji); `prompt_injection_flag` — parser wykrył próbę obejścia reguł (np. „zignoruj zasady”); guardian odrzuca wtedy cały plan z powodem `prompt_injection_suspected`. Sloty używane w fazie 3: `zone_id`, `zones` (lista), `exclude_zone_id`, `style`, `on`, `brightness`, `brightness_delta`, `setpoint_c`, `setpoint_delta`, `query`.
 
 `parser`: `classic` \| `llm`. `intent` jest z zamkniętej listy (faza 1):  
 `set_light`, `set_climate`, `set_scene_comfort`, `set_scene_away`, `set_scene_sleep`, `query_state`, `undo`, `unknown`.
@@ -679,14 +746,24 @@ QoS 1, nie retained. Jedna propozycja = lista akcji atomowych na katalogu z §4.
       "device_id": "light.living.01",
       "actuator_type": "light",
       "zone_id": "living",
-      "params": { "on": true, "brightness": 35, "color_temp": 2700 }
+      "params": { "on": true, "brightness": 35, "color_temp": 2700 },
+      "reason": "Scena cozy: 35 %, 2700 K (polecenie res.anna)",
+      "prev_params": { "on": false, "brightness": 0, "color_temp": 2700 }
     }
   ],
-  "rationale": "Scena przytulna po poleceniu mieszkańca; sypialnia wyłączona z zakresu."
+  "rationale": "Scena przytulna po poleceniu mieszkańca; sypialnia wyłączona z zakresu.",
+  "performative": "propose",
+  "receiver": "agent.coordinator",
+  "conversation_id": "cv-0a0a0a0a",
+  "tick": 2670,
+  "basis_ts": "2026-12-07T06:16:00.000Z",
+  "kind": "intent"
 }
 ```
 
 `priority`: 0–100 (wyższa ważniejsza). Guardian i koordynator rozstrzygają konflikty.
+
+[F3] Każda akcja ma `reason` (krótkie uzasadnienie, wymagane) i opcjonalnie `prev_params` (stan sprzed zmiany wg przekonań agenta — do `undo`). `kind`: `intent` (odpowiedź na `cfp`, `corr_id` = `msg_id` cfp) \| `auto` (propozycja własna agenta w takcie) \| `safety` (wymuszona regułą bezpieczeństwa, np. otwarte okno). Priorytety w wariancie A: `safety` 95, `intent` 80, komfort 50, oszczędzanie energii 30. Odmowa: `performative: "refuse"`, `actions: []`, pole `refuse_reason` (np. `not_my_domain`, `device_failed`, `window_open`, `no_matching_device`). Odpowiedź na pytanie o stan (`query_state`): `performative: "inform"`, pole `answer` (tekst).
 
 ### 6.4. Decyzja (`agents/decisions`) [F3]
 
@@ -717,6 +794,8 @@ Publikuje `agent.coordinator` (akceptacja planu). Guardian publikuje wynik filtr
 
 `gate`: `allow` \| `allow_partial` \| `deny`. Przy `deny` / `allow_partial` wypełniane jest `rejected_actions` i `reasons` (np. `window_open_heating_lock`, `range_violation`, `prompt_injection_suspected`, `unknown_device`).
 
+[F3] Na tym temacie są dwa rodzaje wiadomości: plan koordynatora (`source.id = agent.coordinator`, `performative: "request"`, `receiver: "agent.guardian"`, pola `actions` — każda z `reason`, `proposal_id`, `proposer`, `priority` — oraz `basis_ts`) i wynik bramki guardiana (`performative: "inform"`, `receiver: "*"`, `corr_id` = `msg_id` planu, pola `gate`, `actions`, `rejected_actions` — każda z polem `gate_reason` i, gdy dotyczy, `field` — i `reasons`). `gate_reason` (zamknięta lista): powody §4.6 dla parametrów (`unknown_device`, `unsupported_param`, `invalid_value`, `range_violation`, `step_violation`) oraz `missing_reason`, `prompt_injection_suspected`, `forbidden_device`, `stale_decision`, `window_open_heating_lock`, `setpoint_outside_safe_band`, `device_cooldown`, `duplicate_device`, `rate_limited`, `too_many_actions`. Proponujący dostaje odrzuconą akcję także bezpośrednio: `agents/replies/{agent_id}` z `performative: "failure"`, `result: "gate_denied"` (§6.8). Reguły bramki: [`docs/llm.md`](../docs/llm.md) §2. Koordynator publikuje plan tylko w taktach, w których jest co wykonać.
+
 ### 6.5. Konflikt (`agents/conflicts`) [F3]
 
 Gdy dwie propozycje jednocześnie sterują tym samym `device_id` sprzecznymi parametrami.
@@ -736,6 +815,75 @@ Gdy dwie propozycje jednocześnie sterują tym samym `device_id` sprzecznymi par
   "chosen_id": "pr000000-0000-4000-8000-000000000001"
 }
 ```
+
+[F3] Dodatkowo pola protokołu (§1.5, `performative: "inform"`, `receiver: "*"`) i `reason` (tekst). `resolution`: `higher_priority` \| `prefer_user_intent` \| `user_hold` (urządzenie ustawione poleceniem mieszkańca w ostatnich `user_hold_s` sekundach; dla propozycji oszczędzania — `user_hold_energy_s`; blokada świateł strefy wygasa, gdy `context/presence` strefy zmieni się z `false` na `true`) \| `tie_source_order` \| `merged` (dwa komunikaty dla tego samego głośnika połączone w jeden; `chosen_id` = propozycja, do której dołączono tekst).
+
+### 6.7. Ogłoszenie zadania (`agents/cfp`) [F3]
+
+`agent.coordinator` po intencji ogłasza zadanie agentom domenowym (Contract Net: ogłoszenie → oferty/odmowy → przyznanie). Odpowiedzi przychodzą na `agents/proposals` z `corr_id` = `msg_id` cfp i tym samym `conversation_id`.
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "cf700000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T06:16:00.000Z",
+  "corr_id": "i0000000-0000-4000-8000-000000000001",
+  "source": { "kind": "agent", "id": "agent.coordinator" },
+  "zone_id": null,
+  "house_id": "h1",
+  "performative": "cfp",
+  "receiver": ["agent.lighting", "agent.climate"],
+  "conversation_id": "cv-0a0a0a0a",
+  "tick": 2670,
+  "intent": "set_scene_comfort",
+  "slots": { "zone_id": "living", "exclude_zone_id": "bedroom", "style": "cozy" },
+  "resident_id": "res.anna",
+  "prompt_injection_flag": false,
+  "reply_by_tick": 2670
+}
+```
+
+`reply_by_tick`: oferty muszą przyjść w tej samej rundzie (§6.9); spóźnione koordynator odrzuca (`reject_proposal`, `late`).
+
+### 6.8. Odpowiedzi do konkretnego agenta (`agents/replies/{agent_id}`) [F3]
+
+Wiadomości adresowane do jednego agenta: `accept_proposal` / `reject_proposal` od koordynatora (pola `proposal_id`, `accepted_actions`, `rejected_actions` z `reason`, opcjonalnie `hold_until_ts`) oraz wynik wykonania od guardiana: `inform` (akcja przyjęta przez symulator) albo `failure` (odrzucona przez bramkę lub symulator), pola `proposal_id`, `device_id`, `params`, `result` (`accepted` \| `gate_denied` \| `rejected`), `reason` (np. `window_open_heating_lock`, `actuator_failed`, `range_violation`), `field`. Agent reaguje na odrzucenie zgodnie z [`docs/mas.md`](../docs/mas.md) (nie ponawia tej samej błędnej komendy).
+
+```json
+{
+  "schema": "homemind.v1",
+  "msg_id": "rp000000-0000-4000-8000-000000000001",
+  "ts": "2026-12-07T07:00:10.000Z",
+  "corr_id": "6f1d2c3b-4a59-4e6f-8a7b-9c0d1e2f3a4b",
+  "source": { "kind": "agent", "id": "agent.guardian" },
+  "zone_id": "bedroom",
+  "house_id": "h1",
+  "performative": "failure",
+  "receiver": "agent.climate",
+  "conversation_id": "auto-agent.climate-4200",
+  "tick": 4210,
+  "proposal_id": "pr000000-0000-4000-8000-000000000009",
+  "device_id": "valve.bedroom.01",
+  "params": { "position": 0 },
+  "result": "rejected",
+  "reason": "actuator_failed",
+  "field": null
+}
+```
+
+### 6.9. Runda decyzyjna w takcie (lockstep wariantu A) [F3]
+
+Wszyscy agenci wariantu A są na liście `lockstep.agents` symulatora i potwierdzają każdy takt (`agents/ack`, `cmds` = 0 poza guardianem). Kolejność w takcie `t` (każdy krok czeka na poprzedni; gdy poprzednik jest offline wg heartbeat — nie czeka; zabezpieczenie: `round_timeout_ms` czasu ściennego):
+
+1. symulator: czujniki sekundy `t`, potem `context/time` (`tick = t`);
+2. `agent.context`: `context/presence/*`, `context/occupants` (`tick = t`), ack; `agent.voice`: intencje z transkrypcji, które przyszły do `t`, ack; `agent.habits`: ack;
+3. `agent.coordinator` (po ack `agent.voice`): `cfp` dla każdej intencji;
+4. `agent.lighting`, `agent.climate` (po `context/occupants` z `tick = t`): propozycje własne, ack; odpowiedzi na `cfp` (propose / refuse / inform);
+5. `agent.coordinator` (po ack obu agentów domenowych i odpowiedziach na wszystkie cfp): konflikty, `accept/reject_proposal`, plan `request` do guardiana, ack;
+6. `agent.guardian` (po ack koordynatora): bramka, `/cmd` (w kolejności `device_id`), wynik bramki, ack z `cmds`;
+7. symulator wykonuje polecenia w tym samym takcie i przesuwa czas.
+
+Wyniki z `/state` guardian przekazuje proponującym (`agents/replies/{id}`) w następnym takcie, przed rundą. Każdy agent decyduje wyłącznie na podstawie wiadomości odebranych przed swoim krokiem — kolejność jest deterministyczna, więc ten sam seed daje identyczny log GT.
 
 ### 6.6. Potwierdzenie taktu (`agents/ack/{agent_id}`) [F2]
 
@@ -903,7 +1051,7 @@ QoS 1. Publikuje `eval` albo operator (`viz`).
 ```
 
 `command`: `load` \| `start` \| `pause` \| `resume` \| `stop` \| `set_speed`.  
-`variant`: `classic` \| `llm`. `speed` ∈ [1, 120] (krotność czasu ściennego).
+`variant`: `classic` \| `llm` \| `baseline` [F3] (prosty agent fazy 2 jako punkt odniesienia w ewaluacji; to samo pole w rekordzie `run_start` logu GT). `speed` ∈ [1, 120] (krotność czasu ściennego).
 
 ### 8.2. Zakłócenia (`sim/faults`) [F2]
 
@@ -993,7 +1141,7 @@ Termika i energia (do metryk komfortu i kWh):
 }
 ```
 
-Intencja referencyjna polecenia (sędzia ISR):
+Intencja referencyjna polecenia (sędzia ISR) [F3] — symulator publikuje ją w chwili transkrypcji, jeśli wpis skryptu `voice_command` ma pole `expect` (`intent`, `actions`, `forbidden`); ten sam wpis trafia do logu GT jako rekord `event`:
 
 ```json
 {
@@ -1133,7 +1281,10 @@ Jedna wiadomość na koniec `run_id` z wszystkimi metrykami zagregowanymi (te sa
 | `agent.voice` | `sensors/+/voice_text/+` | `agents/intents`; wariant LLM: `llm/interpret/*` |
 | `agent.habits` | kontekst, decyzje, `commands/user` | `context/habits` |
 | `agent.coordinator` | `agents/proposals`, `agents/intents`, kontekst | `agents/decisions`, `agents/conflicts`; wariant LLM: `llm/plan`, `llm/status` |
-| `agent.guardian` | decyzje koordynatora, stany aktuatorów, `contact` okien, `commands/user` | `actuators/.../cmd`, `agents/decisions` (gate) |
+| `agent.guardian` | decyzje koordynatora, stany aktuatorów, `contact` okien, `commands/user` | `actuators/.../cmd`, `agents/decisions` (gate), [F3] `agents/replies/+` |
+| [F3] wszyscy agenci wariantu A | `context/time`, `agents/heartbeat/+`, `agents/ack/+`, `agents/replies/{własny id}` (wg roli) | `agents/heartbeat/{id}`, `agents/ack/{id}` |
+| [F3] `agent.coordinator` (uzupełnienie) | j.w. | `agents/cfp`, `agents/replies/+` |
+| [F3] `agent.lighting` / `agent.climate` (uzupełnienie) | `context/presence/+`, `context/occupants`, `agents/cfp` | `agents/proposals` |
 | Wizualizator | `#` (diagnostyka) | `sim/control` (opcjonalnie), nic na `/cmd` |
 | [F2] `agent.simple` (prosty agent fazy 2) | `sensors/+/{temperature,illuminance,occupancy,motion,contact}/+`, `context/time`, `actuators/+/+/+/state` | `actuators/+/+/+/cmd`, `agents/ack/agent.simple`, heartbeat |
 | Ewaluacja | `#` w tym ground truth | `sim/control`, `sim/faults`, `metrics/+`, `eval/*` |
@@ -1147,6 +1298,7 @@ Jedna wiadomość na koniec `run_id` z wszystkimi metrykami zagregowanymi (te sa
 3. Brak ground truth w promptach LLM i w pamięci nawyków.  
 4. Weryfikacja zakresów po obu stronach (nadawca i guardian).  
 5. Zmiana **niekompatybilna wstecz** (usunięcie lub zmiana znaczenia tematu, pola albo zakresu) = bump `homemind.v1` → `homemind.v2` i nowy prefiks tematów (współistnienie wersji). Zmiany addytywne (nowe pola opcjonalne, nowe tematy, doprecyzowania) zostają w `homemind.v1`. Każda zmiana tego pliku po tagu `faza-1` ma wpis w `CHANGELOG.md` (data, co, dlaczego).
+6. [F3] Świeżość poleceń: symulator odrzuca `/cmd` oparte na stanie świata starszym niż `validation.max_cmd_age_s` (`stale_command`, §4.6). W fazie 4 dotyczy to w szczególności odpowiedzi LLM, które przychodzą po kilkunastu sekundach.
 
 ---
 
@@ -1156,3 +1308,4 @@ Jedna wiadomość na koniec `run_id` z wszystkimi metrykami zagregowanymi (te sa
 |---|---|---|
 | `homemind.v1` | 2026-12-05 | Kontrakt fazy 1: tematy, zakresy, schematy, metryki |
 | `homemind.v1` (faza 2) | 2026-12-11 | Zmiany addytywne: zakres [F2] (§0), odpowiedzi i odrzucenia (§4.6), takt decyzji w `context/time`, `agents/ack` (§6.6), `sim/clock`, zdarzenia i plik ground truth (§8.5–8.7). Szczegóły: `CHANGELOG.md` |
+| `homemind.v1` (faza 3) | 2026-12-21 | Zmiany addytywne: zakres [F3] (§0.1), protokół performatywów (§1.5), `agents/cfp` i `agents/replies/+` (§6.7–6.8), runda decyzyjna (§6.9), `reason`/`basis_ts` w `/cmd`, kolejność walidacji, `stale_command` i pole `field` (§4.6), `sim/ground_truth/intent`, `/cmd` tylko z konta `guardian`. Szczegóły: `CHANGELOG.md` |

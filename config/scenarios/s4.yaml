@@ -1,0 +1,9 @@
+# S4 — Zakłócenia sensoryczne (faza 1): jak S1 + gubienie 40 % próbek PIR/occupancy w przedpokoju,
+# opóźnienie temperatur 2 ± 0,5 s i szum σ = 0,3 °C. Ryzyko fałszywego „away”.
+extends: s1.yaml
+run:
+  scenario_id: S4
+faults:
+  - {id: s4-drop-hallway, type: drop, enabled: true, device_ids: [pir.hallway.01, occ.hallway.01], params: {p_drop: 0.4}}
+  - {id: s4-delay-temp, type: delay, enabled: true, device_ids: ["temp.*"], params: {delay_ms: 2000, jitter_ms: 500}}
+  - {id: s4-noise-temp, type: gaussian_noise, enabled: true, device_ids: ["temp.*"], params: {sigma: 0.3}}

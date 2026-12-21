@@ -13,6 +13,8 @@ run:
 output:
   dir: runs/faza-2
   snapshot_period_s: 60
+validation:
+  max_cmd_age_s: 30
 lockstep:
   enabled: true
   agents:

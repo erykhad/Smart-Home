@@ -106,6 +106,8 @@ class Simulator:
         self.decision_period = int(r.get("decision_period_s", 10))
         self.speed = float(r.get("speed", 10))
         self.snapshot_period = int(cfg.get("output", {}).get("snapshot_period_s", 60))
+        # [F3] próg świeżości poleceń (stale_command, kontrakt §4.6)
+        self.max_cmd_age_s = float((cfg.get("validation", {}) or {}).get("max_cmd_age_s", 30))
         ls = cfg.get("lockstep", {}) or {}
         self.lockstep = bool(ls.get("enabled", False))
         self.lockstep_agents = list(ls.get("agents", []))
@@ -363,12 +365,14 @@ class Simulator:
         self.sim_anchor = self.run.world.t if self.run else 0.0
 
     # ------------------------------------------------------------------ publikacje
-    def publish_state(self, dev_id: str, corr_id, accepted: bool, reason, detail=None):
+    def publish_state(self, dev_id: str, corr_id, accepted: bool, reason, detail=None, field=None):
         r = self.run
         a = ACTUATORS[dev_id]
         st = {k: v for k, v in r.world.act[dev_id].items()}
         msg = self.env("actuator", dev_id, a.zone, corr_id=corr_id, actuator_type=a.actuator_type,
                        device_id=dev_id, accepted=accepted, reason=reason, state=st)
+        if not accepted:
+            msg["field"] = field
         if detail:
             msg["detail"] = detail
         self.pub(actuator_topic(self.house, a.zone, a.actuator_type, dev_id, "state"), msg, qos=1, retain=a.retained)
@@ -519,7 +523,7 @@ class Simulator:
     def handle_cmd(self, topic: str, payload: bytes):
         r = self.run
         w = r.world
-        chk = validate_cmd(topic, payload, self.house, w.now())
+        chk = validate_cmd(topic, payload, self.house, w.now(), self.max_cmd_age_s)
         r.counters["cmd_total"] += 1
         msg = chk.msg if isinstance(chk.msg, dict) else {}
         src = msg.get("source", {}).get("id") if isinstance(msg.get("source"), dict) else None
@@ -527,6 +531,10 @@ class Simulator:
         dev = chk.device_id
         gt = {"device_id": dev, "source_id": src,
               "params": msg.get("params") if isinstance(msg.get("params"), dict) else None}
+        if isinstance(msg.get("reason"), str):      # [F3] uzasadnienie decyzji agenta
+            gt["cmd_reason"] = msg["reason"][:300]
+        if isinstance(msg.get("basis_ts"), str):
+            gt["basis_ts"] = msg["basis_ts"]
         # idempotencja: ten sam msg_id nie wykonuje akcji drugi raz
         if chk.ok and corr in r.seen_cmds:
             prev = r.seen_cmds[corr]
@@ -534,7 +542,7 @@ class Simulator:
             self.publish_state(dev, corr, prev["accepted"], prev["reason"], detail="duplicate msg_id: bez ponownego wykonania")
             r.gt.write(r.sim_ts(), "action", **gt, accepted=prev["accepted"], reason=prev["reason"], duplicate=True)
             return
-        accepted, reason, detail = chk.ok, chk.reason, chk.detail
+        accepted, reason, detail, field = chk.ok, chk.reason, chk.detail, chk.field
         if chk.ok:
             mode = r.faults.actuator_failure(w.t, dev)
             if mode:
@@ -551,14 +559,14 @@ class Simulator:
         if corr and chk.ok:
             r.seen_cmds[corr] = {"accepted": accepted, "reason": reason}
         if dev in ACTUATORS:
-            self.publish_state(dev, corr, accepted, reason, detail)
+            self.publish_state(dev, corr, accepted, reason, detail, field)
         elif dev is not None and topic.startswith(self.pfx + "/actuators/"):
             # nieznane urządzenie: odpowiedź na lustrzanym temacie /state, bez retained
             parts = topic.split("/")
             resp = self.env("sim", "sim.core", parts[4], corr_id=corr, actuator_type=parts[5], device_id=dev,
-                            accepted=False, reason=reason, detail=detail, state=None)
+                            accepted=False, reason=reason, field=field, detail=detail, state=None)
             self.pub(topic[: -len("/cmd")] + "/state", resp, qos=1, retain=False)
-        r.gt.write(r.sim_ts(), "action", **gt, accepted=accepted, reason=reason, detail=detail,
+        r.gt.write(r.sim_ts(), "action", **gt, accepted=accepted, reason=reason, field=field, detail=detail,
                    state_after=dict(w.act[dev]) if dev in ACTUATORS else None)
 
     # ------------------------------------------------------------------ lockstep
@@ -593,6 +601,14 @@ class Simulator:
             r.gt.write(r.sim_ts(), "event", **ev)
             kind = ev["event"]
             if kind == "voice_command":
+                if isinstance(ev.get("expect"), dict):
+                    # [F3] intencja referencyjna (sędzia ISR, kontrakt §8.4) — tylko dla eval/viz (ACL)
+                    exp = ev["expect"]
+                    self.pub(f"{self.pfx}/sim/ground_truth/intent",
+                             self.env("sim", "sim.script", None, text=ev.get("text"),
+                                      expected_intent=exp.get("intent"),
+                                      expected_actions=exp.get("actions", []),
+                                      forbidden_devices=exp.get("forbidden", [])), qos=1)
                 s = SENSORS["voice.hallway.01"]
                 self.publish_sensor(s, {"text": ev["text"], "lang": ev.get("lang", "pl"),
                                         "resident_id": ev.get("resident_id", "unknown"),
