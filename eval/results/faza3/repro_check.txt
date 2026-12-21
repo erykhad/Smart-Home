@@ -1,0 +1,2 @@
+s5-classic-seed1: zapisany log vs. ponowny przebieg (7 procesów agentów)
+IDENTYCZNE: 253 linii (pominięto pola ['run_id', 'wall_ts'])

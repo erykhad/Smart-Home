@@ -46,3 +46,46 @@ Format wpisu: `### RRRR-MM-DD — sekcja kontraktu`, potem **Co** i **Dlaczego**
 ### 2026-12-11 — §12 historia zmian
 - **Co:** wiersz „`homemind.v1` (faza 2)” z odnośnikiem do tego pliku.
 - **Dlaczego:** spójność historii w samym kontrakcie.
+
+## Faza 3
+
+- **2026-12-21** — §5.3: pole `activity` (`active`/`still`/`null`) i `quality: missing` z `occupied: null` („nie wiadomo” ≠ „pusto”). §5.4: pola `away_for_s`, `occupied_zones`. **Dlaczego:** agenci domenowi nie mogą decydować bez danych (początek przebiegu, awaria), a światło w sypialni nie może budzić śpiącego — potrzebna jest aktywność, nie tylko obecność. Pola dopisane — zgodne wstecz.
+- **2026-12-21** — §6.4: zamknięta lista `gate_reason` guardiana (reguły G1–G12, `docs/llm.md` §2) i pole `field` w odrzuconych akcjach; §6.5: `resolution: merged` (łączenie komunikatów głośnika), `user_hold_energy_s` i wygasanie blokady świateł przy nowej obecności w strefie. §8.1: `variant: baseline` (prosty agent fazy 2 w ewaluacji). **Dlaczego:** wizualizator i ewaluacja muszą rozróżniać powody odmów; baseline musi być rozróżnialny w logu GT. Konta brokera: `guardian` (jedyny zapis `/cmd` w wariancie A), `baseline` (agent.simple), `agent` bez zapisu `/cmd` (ADR 0011).
+
+Zmiany od tagu `faza-2`. Wszystkie są **addytywne** (nowe pola opcjonalne, nowe tematy, nowy powód odrzucenia, doprecyzowania) — wersja zostaje `homemind.v1`. Kontrakt zmieniono przed implementacją agentów wariantu A.
+
+### 2026-12-21 — nagłówek, §0 i nowa §0.1 „Zakres fazy 3”
+- **Co:** tabela tego, co działa w fazie 3 (protokół agentów, `agents/*`, `context/presence|occupants|habits`, `sim/ground_truth/intent`) i co zostaje na fazę 4+ (`llm/*`, `metrics/*`, `commands/user`, wilgotność/moc/CO₂/HVAC). `agent.simple` od fazy 3 tylko jako punkt odniesienia w ewaluacji.
+- **Dlaczego:** wymaganie fazy 3 — wariant A (klasyczny MAS) na symulatorze z fazy 2; czytelny zakres dla zespołu i oceny.
+
+### 2026-12-21 — §1.5 „Protokół rozmów agentów” (nowa sekcja)
+- **Co:** pola `performative` (`inform`, `request`, `cfp`, `propose`, `refuse`, `accept_proposal`, `reject_proposal`, `failure`), `receiver`, `conversation_id`, `tick`, opcjonalnie `basis_ts` w każdej wiadomości agent → agent; tabela, kto komu wysyła który performatyw.
+- **Dlaczego:** wymaganie fazy 3 — agenci rozmawiają według protokołu zapisanego w kontrakcie (performatyw, nadawca, odbiorca, conversation_id, treść). Nadawcą zostaje `source.id` z koperty, więc stare pola nie zmieniają znaczenia.
+
+### 2026-12-21 — §4 / §4.2: `/cmd` tylko z konta `guardian`; pola `reason` i `basis_ts`
+- **Co:** w wariancie A na `/cmd` publikuje wyłącznie `agent.guardian` (ACL: osobne konto `guardian`; konto `agent` traci prawo zapisu `/cmd`; `agent.simple` → konto `baseline`). Nowe pola opcjonalne `/cmd`: `reason` (uzasadnienie, trafia do logu GT) i `basis_ts` (czas stanu świata, na którym oparto decyzję).
+- **Dlaczego:** (1) kontrakt od fazy 1 mówi, że decydenci nie piszą na `/cmd` — teraz broker to wymusza, także dla agentów LLM w fazie 4; (2) wymaganie „każda akcja ma pole reason”; (3) `basis_ts` jest potrzebny do reguły o przeterminowanych komendach.
+
+### 2026-12-21 — §4.6: kolejność walidacji, `stale_command`, pole `field`
+- **Co:** kolejność walidacji: format → wartości (typ, zakres, krok) → świeżość (`deadline_ts`, wiek `basis_ts`/`ts`) → stan urządzenia (`actuator_failed`). Nowy powód `stale_command` (próg `validation.max_cmd_age_s`, domyślnie 30 s). Odrzucenie ma pole `field` z nazwą pola (np. `params.setpoint_c`), a `detail` zaczyna się od pola i wartości.
+- **Dlaczego:** uwagi po fazie 2 — (1) odrzucenie ma mówić, co jest nie tak (agent i LLM muszą wiedzieć, które pole poprawić); (2) komendy oparte na starym stanie świata nie mogą być wykonane (w fazie 4 odpowiedź LLM przyjdzie po kilkunastu sekundach); (3) najpierw format i zakres, potem stan urządzenia — wcześniej `deadline_ts` był sprawdzany przed parametrami. Zmiana kolejności nie zmienia zbioru przyjmowanych poleceń, tylko powód odrzucenia poleceń z kilkoma błędami naraz.
+
+### 2026-12-21 — §5.3–5.5: `context/presence`, `context/occupants`, `context/habits` w fazie 3
+- **Co:** nowe pola opcjonalne `tick`, `last_evidence_age_s`, `failed_sensors` w `context/presence`; `tick` w `context/occupants` (sygnał „kontekst taktu gotowy”); opis klasycznego estymatora nawyków.
+- **Dlaczego:** wymaganie świadomości kontekstu w warunkach niepewności — odbiorcy muszą wiedzieć, jak stary jest ostatni dowód obecności i które czujniki uznano za niesprawne; `tick` jest potrzebny do deterministycznej rundy decyzyjnej.
+
+### 2026-12-21 — §6: nowe tematy `agents/cfp` (§6.7) i `agents/replies/{agent_id}` (§6.8), pola w `intents`, `proposals`, `decisions`, `conflicts`
+- **Co:** ogłoszenie zadania (Contract Net) i wiadomości adresowane do jednego agenta (`accept/reject_proposal` od koordynatora, `inform`/`failure` z wynikiem wykonania od guardiana). W propozycjach: `reason` przy każdej akcji, `prev_params`, `kind` (`intent`/`auto`/`safety`), priorytety wariantu A, odmowa `refuse` z `refuse_reason`, odpowiedź `inform` z `answer`. W intencjach: `text`, `prompt_injection_flag`, lista slotów fazy 3. W decyzjach: rozróżnienie planu koordynatora (`request`) i wyniku bramki (`inform`, `gate_reason`). W konfliktach: `reason` i lista wartości `resolution`.
+- **Dlaczego:** wymaganie fazy 3 — działający mechanizm koordynacji (Contract Net dla poleceń + rozstrzyganie konfliktów priorytetów) i reakcja agentów na odrzucenia (agent musi dostać informację o odrzuceniu swojej akcji, także gdy na `/cmd` publikuje guardian).
+
+### 2026-12-21 — §6.9 „Runda decyzyjna w takcie” (nowa sekcja), §6.6
+- **Co:** kolejność kroków agentów w jednym takcie `context/time`; wszyscy agenci wariantu A potwierdzają takt na `agents/ack`; agent offline (heartbeat) nie blokuje rundy.
+- **Dlaczego:** powtarzalność (ten sam seed ⇒ identyczny log GT) przy siedmiu procesach w pętli i ta sama kadencja decyzji dla wariantu A i wariantu LLM. Uzasadnienie: `docs/adr/0010-runda-decyzyjna.md`.
+
+### 2026-12-21 — §8.4: `sim/ground_truth/intent` w fazie 3
+- **Co:** symulator publikuje intencję referencyjną (i zapisuje w logu GT), gdy wpis skryptu `voice_command` ma pole `expect`.
+- **Dlaczego:** metryka ISR (hipoteza H1) liczona z prawdy, a nie z tego, co widzą agenci; scenariusz S2 w ewaluacji fazy 3.
+
+### 2026-12-21 — §10 subskrypcje, §11 p. 6, §12 historia
+- **Co:** wiersze dla agentów wariantu A; wymaganie niefunkcjonalne o świeżości poleceń; wiersz „`homemind.v1` (faza 3)”.
+- **Dlaczego:** spójność kontraktu z implementacją.

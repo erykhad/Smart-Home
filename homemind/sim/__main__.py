@@ -1,4 +1,4 @@
-"""Uruchomienie: python -m homemind.sim --config config/demo.yaml [--seed 7] [--speed 20]"""
+"""Uruchomienie: python -m homemind.sim --config config/demo.yaml [--seed 7] [--speed 20] [--decision-period 10]"""
 from __future__ import annotations
 
 import argparse
@@ -29,7 +29,7 @@ def deep_merge(a: dict, b: dict) -> dict:
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Symulator HomeMind (faza 2)")
+    ap = argparse.ArgumentParser(description="Symulator HomeMind")
     ap.add_argument("--config", default="config/demo.yaml")
     ap.add_argument("--seed", type=int, help="nadpisuje run.seed")
     ap.add_argument("--run-id", help="nadpisuje run.run_id")
@@ -38,6 +38,9 @@ def main(argv=None):
     ap.add_argument("--house", help="nadpisuje house_id")
     ap.add_argument("--out-dir", help="nadpisuje output.dir (katalog logów ground truth)")
     ap.add_argument("--no-lockstep", action="store_true")
+    ap.add_argument("--lockstep-agents", help="lista agent_id po przecinku (nadpisuje lockstep.agents)")
+    ap.add_argument("--variant", help="nadpisuje run.variant (classic | baseline | llm)")
+    ap.add_argument("--decision-period", type=int, help="nadpisuje run.decision_period_s (kadencja decyzji)")
     ap.add_argument("--exit-on-end", action="store_true", help="zakończ proces po końcu przebiegu")
     ap.add_argument("--host")
     ap.add_argument("--port", type=int)
@@ -64,6 +67,12 @@ def main(argv=None):
         cfg["house_id"] = a.house
     if a.no_lockstep:
         cfg.setdefault("lockstep", {})["enabled"] = False
+    if a.lockstep_agents:
+        cfg.setdefault("lockstep", {})["agents"] = [x for x in a.lockstep_agents.split(",") if x]
+    if a.variant:
+        run["variant"] = a.variant
+    if a.decision_period:
+        run["decision_period_s"] = a.decision_period
     host, port = broker_from_env(a.host, a.port)
     Simulator(cfg, host, port, exit_on_end=a.exit_on_end).serve()
 

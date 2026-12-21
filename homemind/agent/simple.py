@@ -1,4 +1,4 @@
-"""Prosty agent end-to-end (faza 2): reguły światła i ogrzewania.
+"""Prosty agent end-to-end (faza 2): reguły światła i ogrzewania. Od fazy 3 — punkt odniesienia w ewaluacji.
 
 Zna świat WYŁĄCZNIE z czujników (`sensors/...`), kontekstu czasu i stanów aktuatorów.
 Nie subskrybuje `sim/*` (w brokerze z ACL nawet nie może). Decyduje raz na
@@ -51,7 +51,8 @@ class SimpleAgent:
         self.reasons = {}
         self.backoff = {}            # device_id -> tick, do kiedy nie ponawiać
         self.started = time.monotonic()
-        self.c = make_client(f"{agent_id}-{seed}-{random.randrange(1 << 30)}", "agent")
+        # faza 3: osobne konto brokera `baseline` (konto `agent` nie może publikować na /cmd)
+        self.c = make_client(f"{agent_id}-{seed}-{random.randrange(1 << 30)}", "baseline")
         self.c.will_set(f"{self.pfx}/agents/heartbeat/{agent_id}", dumps(self.hb(False)), qos=0, retain=True)
         self.c.on_connect = self.on_connect
         self.c.on_message = self.on_message

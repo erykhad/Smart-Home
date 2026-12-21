@@ -1,5 +1,22 @@
-# HomeMind — faza 2. Start od zera:  docker compose up --build
+# HomeMind — faza 3 (wariant A: klasyczny MAS). Start od zera:  docker compose up --build
 # Wizualizator: http://localhost:8080
+# Scenariusz / seed: HM_CONFIG=config/scenarios/s2.yaml HM_SEED=7 docker compose up
+# Ewaluacja fazy 3 (4 scenariusze × 5 seedów × 2 warianty):  docker compose run --rm eval3
+x-app: &app
+  image: homemind:faza3
+  build: .
+  depends_on: [mosquitto]
+  environment:
+    HM_MQTT_HOST: mosquitto
+
+# Każdy agent to osobny kontener = osobny proces i osobny klient MQTT. Agenci NIE montują runs/
+# (ground truth) — znają świat tylko z wiadomości. Tylko guardian ma w ACL prawo zapisu /cmd.
+x-agent: &agent
+  <<: *app
+  volumes:
+    - ./config:/app/config:ro        # zmiana polityki / progów (config/mas.yaml) bez przebudowy obrazu
+  restart: unless-stopped
+
 services:
   mosquitto:
     image: eclipse-mosquitto:2
@@ -12,39 +29,66 @@ services:
     entrypoint: ["/bin/sh", "-c", "cp /mosquitto/config/passwd.plain /mosquitto/data/passwd && chmod 0700 /mosquitto/data/passwd && chown mosquitto:mosquitto /mosquitto/data/passwd && mosquitto_passwd -U /mosquitto/data/passwd && exec mosquitto -c /mosquitto/config/mosquitto.conf"]
 
   sim:
-    image: homemind:faza2
-    build: .
+    <<: *app
     command: ["python", "-m", "homemind.sim", "--config", "${HM_CONFIG:-config/demo.yaml}"]
     environment:
+      HM_MQTT_HOST: mosquitto
       HM_SEED: ${HM_SEED:-}
     volumes:
       - ./config:/app/config:ro      # zmiana seeda / zakłóceń bez przebudowy obrazu
-      - ./runs:/app/runs             # ground truth — montowany TYLKO do symulatora
-    depends_on: [mosquitto]
+      - ./runs:/app/runs             # ground truth — montowany TYLKO do symulatora (i ewaluacji)
 
-  agent:
-    image: homemind:faza2
-    build: .
-    command: ["python", "-m", "homemind.agent", "--chaos", "${HM_CHAOS:-0.02}"]
-    depends_on: [mosquitto]          # brak wolumenu runs/: agent nie ma dostępu do ground truth
+  agent-context:
+    <<: *agent
+    command: ["python", "-m", "homemind.mas.run", "--role", "context", "--config", "config/mas.yaml"]
+  agent-voice:
+    <<: *agent
+    command: ["python", "-m", "homemind.mas.run", "--role", "voice", "--config", "config/mas.yaml"]
+  agent-lighting:
+    <<: *agent
+    command: ["python", "-m", "homemind.mas.run", "--role", "lighting", "--config", "config/mas.yaml"]
+  agent-climate:
+    <<: *agent
+    command: ["python", "-m", "homemind.mas.run", "--role", "climate", "--config", "config/mas.yaml"]
+  agent-habits:
+    <<: *agent
+    command: ["python", "-m", "homemind.mas.run", "--role", "habits", "--config", "config/mas.yaml"]
+  agent-coordinator:
+    <<: *agent
+    command: ["python", "-m", "homemind.mas.run", "--role", "coordinator", "--config", "config/mas.yaml"]
+  agent-guardian:
+    <<: *agent
+    command: ["python", "-m", "homemind.mas.run", "--role", "guardian", "--config", "config/mas.yaml"]
 
   viz:
-    image: homemind:faza2
-    build: .
+    <<: *app
     command: ["python", "-m", "homemind.viz", "--port", "8080"]
     environment:
+      HM_MQTT_HOST: mosquitto
       HM_VIZ_BIND: 0.0.0.0
     ports: ["127.0.0.1:8080:8080"]   # tylko localhost (np. na publicznym wifi)
-    depends_on: [mosquitto]
 
-  # 3 przebiegi z różnymi seedami + podsumowanie + test powtarzalności:
-  #   docker compose run --rm batch
+  # Punkt odniesienia z fazy 2 (zamiast MAS):  docker compose --profile baseline up sim baseline viz
+  # (wtedy symulator: HM_CONFIG=config/batch.yaml albo --lockstep-agents agent.simple)
+  baseline:
+    <<: *app
+    profiles: ["baseline"]
+    command: ["python", "-m", "homemind.agent", "--chaos", "${HM_CHAOS:-0}"]
+
+  # Ewaluacja fazy 3:  docker compose run --rm eval3   → eval/results/faza3/
+  eval3:
+    <<: *app
+    profiles: ["batch"]
+    command: ["python", "eval/faza3.py"]
+    volumes:
+      - ./config:/app/config:ro
+      - ./eval/results:/app/eval/results
+
+  # Faza 2 (3 przebiegi S4 prostego agenta + test powtarzalności):  docker compose run --rm batch
   batch:
-    image: homemind:faza2
-    build: .
+    <<: *app
     profiles: ["batch"]
     command: ["python", "eval/run_batch.py", "--house", "hb", "--repro"]
     volumes:
       - ./config:/app/config:ro
       - ./runs:/app/runs
-    depends_on: [mosquitto]

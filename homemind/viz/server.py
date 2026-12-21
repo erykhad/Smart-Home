@@ -1,4 +1,4 @@
-"""Wstępny wizualizator HomeMind: subskrybuje MQTT i pokazuje świat na żywo w przeglądarce.
+"""Wizualizator HomeMind: świat na żywo, decyzje i rozmowy agentów wariantu A (faza 3).
 
 Serwer (stdlib + paho) przekazuje wiadomości MQTT do przeglądarki przez Server-Sent Events.
 Operator może wyłącznie publikować na `sim/control` i `sim/faults` (kontrakt §10) —
@@ -40,7 +40,8 @@ class Hub:
         line = json.dumps({"topic": topic, "msg": data}, ensure_ascii=False)
         with self.lock:
             # nie cache'ujemy strumieni zdarzeń (tylko stan)
-            if not (topic.endswith("/cmd") or "/sim/events" in topic or "/agents/ack/" in topic):
+            transient = "/agents/" in topic and "/agents/heartbeat/" not in topic
+            if not (topic.endswith("/cmd") or "/sim/events" in topic or transient):
                 self.last[topic] = line
             for q in list(self.clients):
                 try:
@@ -135,7 +136,7 @@ def make_handler(hub: Hub, mqtt_client, house: str):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Wizualizator HomeMind (faza 2)")
+    ap = argparse.ArgumentParser(description="Wizualizator HomeMind (faza 3)")
     ap.add_argument("--house", default="h1")
     ap.add_argument("--port", type=int, default=int(os.environ.get("HM_VIZ_PORT", "8080")))
     ap.add_argument("--bind", default=os.environ.get("HM_VIZ_BIND", "127.0.0.1"))
@@ -146,7 +147,8 @@ def main(argv=None):
     hub = Hub()
     c = make_client(f"viz-{os.getpid()}", "viz")
     c.on_connect = lambda cl, u, f, rc, p=None: cl.subscribe(f"{prefix(a.house)}/#", qos=0)
-    c.on_message = lambda cl, u, m: hub.push(m.topic, m.payload)
+    # agents/ack (potwierdzenia rundy lockstep) to szum dla człowieka — nie przesyłamy do przeglądarki
+    c.on_message = lambda cl, u, m: None if "/agents/ack/" in m.topic else hub.push(m.topic, m.payload)
     host, port = broker_from_env(a.mqtt_host, a.mqtt_port)
     connect_retry(c, host, port, log=log)
     c.loop_start()

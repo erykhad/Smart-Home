@@ -1,0 +1,44 @@
+# Wspólna baza scenariuszy fazy 3 (wariant A). Scenariusze: config/scenarios/s{1,2,4,5}.yaml (extends).
+# Seed, kadencję decyzji i zakłócenia zmienia się w konfiguracji albo flagami symulatora, bez zmiany kodu.
+house_id: h1
+
+run:
+  run_id: null              # null -> "<scenario>-<variant>-seed<seed>"
+  scenario_id: S1
+  variant: classic          # classic = wariant A (MAS), baseline = prosty agent fazy 2
+  seed: 42
+  start_local: "2026-12-07T06:30:00"   # czas lokalny Europe/Warsaw (poniedziałek, dzień roboczy)
+  duration_s: 7200          # 2 h czasu symulacji
+  tick_s: 1
+  decision_period_s: 10     # KADENCJA DECYZJI agentów (context/time co 10 s) — ta sama w fazie 4 (LLM)
+  speed: 20                 # 1…120 × czas ścienny; 0 = najszybciej (przebiegi wsadowe)
+  autostart: true
+
+output:
+  dir: runs
+  snapshot_period_s: 60
+
+validation:
+  max_cmd_age_s: 30         # /cmd oparte na stanie świata starszym niż 30 s -> stale_command (kontrakt §4.6)
+
+lockstep:                   # runda decyzyjna §6.9: symulator czeka na ack wszystkich agentów online
+  enabled: true
+  agents: [agent.context, agent.voice, agent.lighting, agent.climate, agent.habits, agent.coordinator, agent.guardian]
+  timeout_ms: 6000
+  startup_wait_s: 30
+
+house:
+  initial_temp_c: {living: 20.6, kitchen: 20.2, bedroom: 19.2, bathroom: 21.0, hallway: 19.4}
+
+residents:
+  res.anna:   {start_zone: bathroom, awake: true,  pref_temp_c: 21.0}
+  res.bartek: {start_zone: bedroom,  awake: false, pref_temp_c: 19.0}
+
+weather:
+  base_temp_c: -2.0
+  daily_amp_c: 2.5
+  cloud_cover: 0.85
+  front_sigma_c: 0.3
+
+script: []
+faults: []

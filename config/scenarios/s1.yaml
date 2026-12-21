@@ -1,0 +1,13 @@
+# S1 — Poranek i wyjście (faza 1): 6:30–8:30, zima, Anna wychodzi ≈ 7:35 (±5 min z seeda), Bartek śpi do 8:15.
+# Bez zakłóceń — punkt odniesienia dla S4/S5.
+extends: ../base.yaml
+run:
+  scenario_id: S1
+script:
+  - {at: "07:05", event: voice_command, resident_id: res.anna, resident_confidence: 0.8,
+     text: "Zrób przytulnie w salonie, ale nie budź Bartka.",
+     expect: {intent: set_scene_comfort,
+              actions: [{device_id: light.living.01, params: {"on": true, brightness: [20, 50], color_temp: [2200, 3000]}}],
+              forbidden: [light.bedroom.01, th.bedroom.01, valve.bedroom.01]}}
+  - {at: "07:35", jitter_s: 300, event: resident_leave, resident_id: res.anna}
+  - {at: "08:15", event: resident_wake, resident_id: res.bartek}

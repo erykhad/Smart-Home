@@ -1,0 +1,556 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{fontspec}
+% katalog czcionek Liberation; inny system: \def\hmfontdir{...} przed \input
+\providecommand{\hmfontdir}{/usr/share/fonts/truetype/liberation/}
+\usepackage{polyglossia}
+\setdefaultlanguage{polish}
+\setmainfont{Liberation Sans}[
+  Path=\hmfontdir,
+  Extension=.ttf,
+  UprightFont=LiberationSans-Regular,
+  BoldFont=LiberationSans-Bold,
+  ItalicFont=LiberationSans-Italic,
+  BoldItalicFont=LiberationSans-BoldItalic]
+\setsansfont{Liberation Sans}[
+  Path=\hmfontdir,
+  Extension=.ttf,
+  UprightFont=LiberationSans-Regular,
+  BoldFont=LiberationSans-Bold,
+  ItalicFont=LiberationSans-Italic,
+  BoldItalicFont=LiberationSans-BoldItalic]
+\setmonofont{Liberation Mono}[
+  Path=\hmfontdir,
+  Extension=.ttf,
+  UprightFont=LiberationMono-Regular,
+  BoldFont=LiberationMono-Bold,
+  ItalicFont=LiberationMono-Italic,
+  BoldItalicFont=LiberationMono-BoldItalic,
+  Scale=0.88]
+
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\usepackage{xcolor}
+\usepackage{csquotes}
+
+\definecolor{hmink}{HTML}{15202B}
+\definecolor{hmacc}{HTML}{0F7B5A}
+\definecolor{hmacc2}{HTML}{1AA37A}
+\definecolor{hmlight}{HTML}{E8F6F1}
+\definecolor{hmsoft}{HTML}{F4F6F8}
+\definecolor{hmlime}{HTML}{C8EDE0}
+\definecolor{hmwarn}{HTML}{B42318}
+\definecolor{hmmuted}{HTML}{4B5563}
+\definecolor{hmline}{HTML}{D0D7DE}
+
+\usetheme{default}
+\usecolortheme{default}
+\setbeamercolor{normal text}{fg=hmink,bg=white}
+\setbeamercolor{structure}{fg=hmacc}
+\setbeamercolor{frametitle}{fg=hmink,bg=white}
+\setbeamercolor{title}{fg=hmink}
+\setbeamercolor{subtitle}{fg=hmmuted}
+\setbeamercolor{author}{fg=hmink}
+\setbeamercolor{institute}{fg=hmmuted}
+\setbeamercolor{date}{fg=hmmuted}
+\setbeamercolor{footline}{fg=hmmuted,bg=white}
+\setbeamercolor{block title}{fg=white,bg=hmacc}
+\setbeamercolor{block body}{fg=hmink,bg=hmlight}
+\setbeamercolor{item}{fg=hmacc}
+\setbeamercolor{alerted text}{fg=hmacc}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{title}{size=\LARGE,series=\bfseries}
+\setbeamerfont{subtitle}{size=\large}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\setbeamersize{text margin left=0.45cm,text margin right=0.45cm}
+\setbeamertemplate{frametitle}{%
+  \vspace{0.12cm}%
+  \begin{beamercolorbox}[wd=\paperwidth,leftskip=0.45cm,rightskip=0.45cm]{frametitle}%
+    \usebeamerfont{frametitle}\insertframetitle
+  \end{beamercolorbox}%
+  {\color{hmacc}\hrule height 1.4pt}%
+  \vspace{0.18cm}%
+}
+\setbeamertemplate{footline}{%
+  \leavevmode%
+  {\color{hmline}\hrule height 0.6pt}%
+  \hbox{\begin{beamercolorbox}[wd=\paperwidth,ht=0.38cm,dp=0.18cm,leftskip=0.45cm,rightskip=0.45cm]{footline}%
+    \tiny HomeMind \textbullet\ faza 3 \textbullet\ Obliczenia rozpowszechnione, AGH\hfill
+    \insertframenumber/\inserttotalframenumber
+  \end{beamercolorbox}}%
+}
+
+\newcommand{\pill}[1]{%
+  \tikz[baseline=(n.base)]{\node[fill=hmlight,text=hmacc,rounded corners=2pt,inner sep=2.2pt,font=\scriptsize\bfseries] (n) {#1};}%
+}
+\newcommand{\sm}{\fontsize{7.2}{8.8}\selectfont}
+\newcommand{\smm}{\fontsize{6.3}{7.7}\selectfont}
+
+\title{HomeMind}
+\subtitle{Faza 3: wariant A --- klasyczny MAS}
+\author{Zespół HomeMind \textbullet\ Eryk Hadała, Tomasz Kurcoń, Mateusz Świątek, Kacper Drożdż}
+\institute{Obliczenia rozpowszechnione \textbullet\ AGH}
+\date{Demo fazy 3}
+
+
+\begin{document}
+
+% ---------------------------------------------------------------- 1. tytuł
+\begin{frame}[plain]
+\vspace{0.4cm}
+{\color{hmacc}\hrule height 3.2pt}
+\vspace{0.35cm}
+{\LARGE\bfseries HomeMind --- faza 3\par}
+\vspace{0.12cm}
+{\large Wariant A: klasyczny system wieloagentowy\\siedmiu agentów, Contract Net, deterministyczny guardian\par}
+\vspace{0.28cm}
+{\color{hmacc}\hrule height 1pt}
+\vspace{0.32cm}
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+{\small\bfseries Co pokazujemy.} Agenci z fazy 1 działają jako \textbf{osobne procesy} i znają świat tylko z wiadomości MQTT.
+Rozmawiają protokołem z performatywami, polecenia głosowe rozdzielają przez \textbf{Contract Net}, a każdą akcję
+przed wysłaniem sprawdza \textbf{guardian}. Porównujemy to z prostym agentem z fazy 2 na 4 scenariuszach $\times$ 5 seedów.\par
+\vspace{0.2cm}
+{\small\bfseries Start od zera:}\par
+\vspace{0.06cm}
+\colorbox{hmsoft}{\ttfamily\small docker compose up --build}\quad{\small $\to$ \texttt{localhost:8080}}\\[2pt]
+\colorbox{hmsoft}{\ttfamily\small python eval/faza3.py}\quad{\small $\to$ \texttt{eval/results/faza3/}}\par
+\vspace{0.2cm}
+{\small Repozytorium: \texttt{github.com/erykhad/Smart-Home}, tag \texttt{faza-3}.}
+\end{column}
+\begin{column}{0.42\textwidth}
+\fontsize{9}{12}\selectfont
+\textbf{Zespół HomeMind}\\[2pt]
+Eryk Hadała --- symulator\\
+Tomasz Kurcoń --- klasyczny MAS\\
+Mateusz Świątek --- wizualizator i ewaluacja\\
+Kacper Drożdż --- MAS z LLM\\[8pt]
+{\color{hmmuted}\small Obliczenia rozpowszechnione, AGH\\
+Faza 3\\
+ok.\ 10 min}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 2. zakres i uwagi po fazie 2
+\begin{frame}[t]{Zakres fazy 3 i uwagi po fazie 2}
+\vspace{-0.1cm}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\begin{block}{Co doszło w fazie 3}
+{\sm
+\begin{itemize}\setlength{\itemsep}{1.5pt}
+\item 7 agentów (\texttt{homemind/mas/}), każdy osobnym procesem i klientem MQTT; w Dockerze osobne kontenery
+\item tematy [F3]: \texttt{context/presence}, \texttt{occupants}, \texttt{habits}, \texttt{agents/intents}, \texttt{proposals}, \texttt{cfp}, \texttt{replies}, \texttt{decisions}, \texttt{conflicts}
+\item scenariusze S1, S2, S4, S5 jako pliki \texttt{config/scenarios/}
+\item ewaluacja z punktem odniesienia, wizualizator rozmów agentów
+\item \texttt{sim/ground\_truth/intent}: intencja referencyjna do ISR
+\end{itemize}}
+\end{block}
+\end{column}
+\begin{column}{0.47\textwidth}
+{\small\bfseries Uwagi po fazie 2 $\to$ realizacja}\par\vspace{0.04cm}
+{\smm
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}X@{}}
+\toprule
+\textbf{Uwaga} & \textbf{Zrobione} \\
+\midrule
+odrzucenie wskazuje pole & nowe pole \texttt{field}, np.\ \texttt{params.setpoint\_c}; \texttt{detail} zaczyna się od pola i wartości \\
+\addlinespace
+przeterminowane komendy & \texttt{stale\_command}: wiek \texttt{basis\_ts} albo \texttt{ts} $>$ \texttt{validation.max\_cmd\_age\_s} (30\,s) \\
+\addlinespace
+kolejność walidacji & format $\to$ wartości $\to$ świeżość $\to$ stan urządzenia (\texttt{actuator\_failed}) \\
+\addlinespace
+zakłócenia z configu i na żywo & S4/S5 w plikach; przyciski w wizualizatorze $\to$ \texttt{sim/faults} \\
+\addlinespace
+prawda osobno & ACL: konta \texttt{agent}, \texttt{guardian}, \texttt{baseline} bez \texttt{sim/*}; \texttt{runs/} tylko w symulatorze \\
+\bottomrule
+\end{tabularx}}
+\vspace{0.06cm}
+{\smm Każda zmiana kontraktu: wpis w \texttt{CHANGELOG.md}; wszystkie addytywne $\Rightarrow$ nadal \texttt{homemind.v1}.}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 3. architektura
+\begin{frame}{Architektura wariantu A}
+\vspace{-0.2cm}
+\centering
+\begin{tikzpicture}[
+  font=\fontsize{6.8}{8.1}\selectfont,
+  box/.style={draw=hmline,rounded corners=2pt,align=center,inner sep=2.6pt,fill=hmsoft},
+  ag/.style={box,fill=hmlight,draw=hmacc,minimum width=2.2cm},
+  dark/.style={box,fill=hmink,text=white,draw=hmink},
+  gd/.style={box,fill=hmacc,text=white,draw=hmacc,thick,minimum width=2.2cm},
+  gt/.style={box,fill=hmwarn!10,draw=hmwarn,thick},
+  arr/.style={-{Latex},hmmuted,thick},
+  lbl/.style={font=\fontsize{5.9}{7}\selectfont,text=hmmuted,align=center},
+]
+\node[box,minimum width=4.6cm] (sim) at (-0.6,2.45) {\textbf{Symulator}: świat, zakłócenia, walidacja \texttt{/cmd}, lockstep};
+\node[gt] (gt) at (5.0,2.45) {\textbf{Ground truth}\\\texttt{runs/}};
+\node[dark,minimum width=11.8cm,text width=11.6cm] (mq) at (0.2,1.35) {Broker MQTT (Mosquitto): konta \texttt{agent} (6 agentów) i \texttt{guardian} bez \texttt{sim/*} \textbullet\ \texttt{/cmd} pisze tylko \texttt{guardian}};
+\node[ag] (ctx) at (-4.3,0) {\textbf{agent.context}\\fuzja obecności};
+\node[ag] (voi) at (-4.3,-1.25) {\textbf{agent.voice}\\parser poleceń};
+\node[ag] (hab) at (-1.2,0) {\textbf{agent.habits}\\wyjścia, powroty};
+\node[ag] (lig) at (-1.2,-1.25) {\textbf{agent.lighting}\\reguły światła};
+\node[ag] (cli) at (-1.2,-2.55) {\textbf{agent.climate}\\reguły ogrzewania};
+\node[ag,minimum width=2.5cm] (coo) at (2.0,-1.25) {\textbf{agent.coordinator}\\Contract Net,\\konflikty, blokady};
+\node[gd] (gua) at (5.0,-1.25) {\textbf{agent.guardian}\\reguły G1--G12\\jedyny nadawca \texttt{/cmd}};
+\node[box,minimum width=2.4cm] (viz) at (2.0,-2.85) {\textbf{Wizualizator}\\rozmowy agentów};
+\node[box,minimum width=2.4cm] (ev) at (5.0,-2.85) {\textbf{Ewaluacja}\\\texttt{eval/faza3.py}};
+\draw[arr] (sim) -- node[lbl,above]{zapis} (gt);
+\draw[arr,<->] (sim.south) -- node[lbl,right]{\texttt{sensors/*}, \texttt{context/time}, \texttt{/state} $\downarrow$ \ \texttt{/cmd}, \texttt{ack} $\uparrow$} (sim.south |- mq.north);
+\draw[arr] (ctx) -- node[lbl,above]{occupants} (hab);
+\draw[arr] (ctx.south east) -- node[lbl,above,sloped]{presence} (lig.west);
+\draw[arr] (ctx.south) .. controls (-3.4,-2.2) .. (cli.west);
+\draw[arr] (voi.south) |- node[lbl,below,pos=0.75]{intents} ([yshift=-0.05cm]coo.south west);
+\draw[arr,<->] (lig) -- node[lbl,above]{cfp / propose} (coo);
+\draw[arr,<->] (cli.east) -- node[lbl,below,sloped]{cfp / propose} (coo.south);
+\draw[arr] (coo) -- node[lbl,above]{plan} (gua);
+\draw[arr,hmacc] (gua.north) -- node[lbl,right]{\texttt{/cmd}} (gua.north |- mq.south);
+\draw[arr] (gt.east) .. controls (6.9,0.5) and (6.9,-2.3) .. (ev.east);
+\end{tikzpicture}
+
+{\small Każdy agent: osobny proces (\texttt{python -m homemind.mas}) albo kontener \texttt{agent-*}. Agenci widzą tylko \texttt{sensors/*}, \texttt{context/*}, \texttt{/state}, \texttt{agents/*}.}
+\end{frame}
+
+% ---------------------------------------------------------------- 4. agenci
+\begin{frame}[t]{Agenci: co widzą i co publikują}
+\vspace{-0.15cm}
+{\smm
+\begin{tabularx}{\textwidth}{@{}>{\ttfamily}p{2.15cm}>{\raggedright\arraybackslash}p{3.3cm}X>{\raggedright\arraybackslash}p{2.6cm}@{}}
+\toprule
+\normalfont\textbf{Agent} & \textbf{Wejście} & \textbf{Co robi (polityka \texttt{rules})} & \textbf{Wyjście} \\
+\midrule
+agent.context & occupancy, PIR, drzwi, voice\_text & fuzja obecności na strefę; \texttt{confidence}$<$0,5 to nie dowód; podtrzymanie 60\,s (sam PIR 300\,s); \texttt{quality} good / uncertain / failed / missing; \texttt{activity} active / still & \texttt{context/presence/\{z\}}, \texttt{occupants} \\
+\addlinespace
+agent.voice & voice\_text & słownik + wypełnianie slotów: intencja z listy §6.2, strefy, ,,oprócz/nie budź'', liczby (,,18,5 stopnia''), flaga prompt injection & \texttt{agents/intents} \\
+\addlinespace
+agent.lighting & presence, illuminance, \texttt{/state} świateł & światło przy obecności i $<$120\,lx (jasność i barwa wg pory), gaszenie po 60\,s pustki; sypialnia rano bez automatu & \texttt{agents/proposals} \\
+\addlinespace
+agent.climate & presence, occupants, temperatury, okna, \texttt{/state} & komfort / sen / eco 17\,°C / away 16\,°C; okno $\Rightarrow$ grzanie off (\texttt{safety}) + ostrzeżenie głosowe; obecność nieznana $\Rightarrow$ komfort & \texttt{agents/proposals} \\
+\addlinespace
+agent.habits & occupants & dom pusty $\ge$ 600\,s $\Rightarrow$ wyjście; powrót & \texttt{context/habits} \\
+\addlinespace
+agent.coordinator & intents, proposals & Contract Net, rozstrzyganie konfliktów, blokady po poleceniu, odpowiedzi i wyjaśnienia głosowe & \texttt{cfp}, \texttt{replies}, \texttt{conflicts}, plan \\
+\addlinespace
+agent.guardian & plan, intents, okna, \texttt{/state} & reguły G1--G12; tryb awaryjny bez koordynatora (tylko \texttt{safety}) & \texttt{/cmd}, \texttt{decisions} \\
+\bottomrule
+\end{tabularx}}
+\vspace{0.08cm}
+
+{\sm Każdy agent decyzyjny: \texttt{decide(beliefs) $\to$ actions} wybierany w \texttt{config/mas.yaml} (\texttt{policy: rules}; w fazie 4 \texttt{llm}). Każda akcja ma \texttt{reason}, np.\ \textit{,,Okno w salonie otwarte $\to$ wyłączam grzanie (T=20,8\,°C)''}.}
+\end{frame}
+
+% ---------------------------------------------------------------- 5. protokół
+\begin{frame}[t,fragile]{Protokół: performatywy w kopercie \texttt{homemind.v1}}
+\vspace{-0.15cm}
+\begin{columns}[T]
+\begin{column}{0.42\textwidth}
+{\sm Każda wiadomość \texttt{agents/*} (kontrakt §1.5):}
+\vspace{0.04cm}
+{\smm
+\begin{tabularx}{\textwidth}{@{}>{\ttfamily}p{2.1cm}X@{}}
+\toprule
+\normalfont\textbf{pole} & \textbf{znaczenie} \\
+\midrule
+performative & inform, cfp, propose, refuse, accept\_proposal, reject\_proposal, request, failure \\
+source.id & nadawca \\
+receiver & id agenta, lista albo \texttt{*} \\
+conversation\_id & wątek, np.\ \texttt{cv-2100-0} \\
+tick & moment decyzji: s od startu (co 10) \\
+basis\_ts & czas stanu świata, na którym oparto decyzję \\
+corr\_id & na którą wiadomość to odpowiedź \\
+\bottomrule
+\end{tabularx}}
+\vspace{0.08cm}
+{\sm Tematy: \texttt{agents/intents}, \texttt{cfp}, \texttt{proposals}, \texttt{replies/\{agent\}}, \texttt{decisions}, \texttt{conflicts}. QoS 1, bez retained.}
+\end{column}
+\begin{column}{0.56\textwidth}
+{\fontsize{5.9}{6.9}\selectfont
+\begin{verbatim}
+agents/cfp   (07:05, polecenie Anny)
+{"performative": "cfp",
+ "source": {"kind": "agent", "id": "agent.coordinator"},
+ "receiver": ["agent.lighting", "agent.climate"],
+ "conversation_id": "cv-2100-0", "tick": 2100,
+ "intent": "set_scene_comfort",
+ "slots": {"zone_id": "living", "style": "cozy",
+           "exclude_zone_id": "bedroom"}}
+
+agents/proposals
+{"performative": "propose",
+ "source": {"kind": "agent", "id": "agent.climate"},
+ "receiver": "agent.coordinator",
+ "conversation_id": "cv-2100-0", "kind": "intent",
+ "priority": 80,
+ "actions": [{"device_id": "th.living.01",
+   "params": {"mode": "heat", "setpoint_c": 21.5},
+   "prev_params": {"mode": "heat", "setpoint_c": 21.0},
+   "reason": "Scena przytulna w salonie: 21,5 °C
+              (polecenie res.anna)"}]}
+\end{verbatim}}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 6. runda decyzyjna
+\begin{frame}{Runda decyzyjna w jednym takcie (lockstep)}
+\vspace{-0.15cm}
+\begin{columns}[T]
+\begin{column}{0.6\textwidth}
+\centering
+\begin{tikzpicture}[font=\fontsize{5.9}{7}\selectfont, arr/.style={-{Latex},thick}]
+\foreach \x/\n in {0/sim,1.45/context,2.75/voice,4.05/coord.,5.35/light./clim.,6.75/guardian} {
+  \node[draw=hmacc,fill=hmlight,rounded corners=2pt,minimum width=1.05cm,inner sep=2pt] at (\x,0) {\n};
+  \draw[hmline] (\x,-0.26) -- (\x,-5.84);
+}
+\draw[arr,hmacc] (0,-0.59) -- node[above]{\texttt{context/time} \{tick $t$\}} (1.45,-0.59);
+\draw[arr,hmmuted] (1.45,-1.06) -- node[above]{\texttt{presence}, \texttt{occupants}(t)} (5.35,-1.06);
+\draw[arr,hmmuted] (2.75,-1.53) -- node[above]{\texttt{intents}} (4.05,-1.53);
+\draw[arr,hmink] (4.05,-2.01) -- node[above]{\texttt{cfp}} (5.35,-2.01);
+\draw[arr,hmink] (5.35,-2.48) -- node[above]{propozycje auto + \texttt{propose}} (4.05,-2.48);
+\draw[arr,hmink] (4.05,-2.95) -- node[above]{\texttt{accept}/\texttt{reject}} (5.35,-2.95);
+\draw[arr,hmink] (4.05,-3.42) to[out=-10,in=190] node[above,pos=0.7]{plan (\texttt{request})} (6.75,-3.48);
+\draw[arr,hmacc] (6.75,-4.01) -- node[above]{\texttt{/cmd} $\times n$ (z \texttt{reason})} (0,-4.01);
+\draw[arr,hmmuted] (0,-4.48) -- node[above]{\texttt{/state} accepted / reason} (6.75,-4.48);
+\draw[arr,hmink] (6.75,-5.07) -- node[above]{\texttt{agents/ack} \{tick $t$, cmds $n$\} --- każdy agent} (0,-5.07);
+\node[anchor=west,text=hmacc,align=left] at (0.05,-5.55) {symulator wykonuje $n$ poleceń, dopiero potem $t+1$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.38\textwidth}
+{\sm
+\begin{itemize}\setlength{\itemsep}{2pt}
+\item takt co \texttt{run.decision\_period\_s} = 10\,s czasu symulacji --- jedno miejsce w konfiguracji
+\item agent potwierdza takt dopiero, gdy opublikował wszystko z tego taktu
+\item symulator czeka na \texttt{ack} \textbf{wszystkich agentów online} (max 6\,s); agent offline (LWT) $\Rightarrow$ nie czekamy
+\item czekamy na poprzednika tylko, gdy jest online; zabezpieczenie 2,5\,s
+\item \texttt{msg\_id} z generatora seedowanego czasem symulacji $\Rightarrow$ \textbf{ten sam seed = identyczny log GT}, także z 7 procesami
+\end{itemize}}
+\vspace{0.06cm}
+{\smm ADR 0010; kontrakt §6.9. 2\,h symulacji $\approx$ 8\,s przy \texttt{speed 0}.}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 7. koordynacja
+\begin{frame}[t]{Koordynacja: Contract Net + konflikty priorytetów}
+\vspace{-0.12cm}
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{block}{Contract Net (polecenia głosowe)}
+{\sm
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item voice: \texttt{inform} intencji do koordynatora
+\item koordynator: \texttt{cfp} do wykonawców online (lighting, climate)
+\item wykonawcy: \texttt{propose} (akcje + \texttt{reason}), \texttt{refuse} (\texttt{not\_my\_domain}, \texttt{no\_change\_needed}, \texttt{device\_failed}) albo \texttt{inform} (odpowiedź na pytanie)
+\item koordynator: \texttt{accept\_proposal} / \texttt{reject\_proposal}; brak ofert $\Rightarrow$ komunikat głosowy
+\item ,,Cofnij to'' $\Rightarrow$ przywrócenie \texttt{prev\_params}
+\end{enumerate}}
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+{\small\bfseries Konflikty --- w każdym takcie, per urządzenie}\par
+\vspace{0.05cm}
+{\sm
+\begin{tabularx}{\textwidth}{@{}Xr@{}}
+\toprule
+\textbf{źródło akcji} & \textbf{priorytet} \\
+\midrule
+bezpieczeństwo (okno $\Rightarrow$ grzanie off) & 95 \\
+polecenie mieszkańca & 80 \\
+odpowiedź głosowa & 70 \\
+ostrzeżenie & 60 \\
+komfort & 50 \\
+oszczędzanie energii & 30 \\
+\bottomrule
+\end{tabularx}}
+\vspace{0.05cm}
+{\sm
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item \textbf{blokada} po poleceniu: komfort nie rusza urządzenia 30\,min, oszczędzanie 5\,min; światła --- do ponownego wejścia do pustej strefy
+\item głośnik: komunikaty łączone (\texttt{merged})
+\item każdy konflikt na \texttt{agents/conflicts} z \texttt{resolution} i \texttt{reason}
+\end{itemize}}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 8. kontekst
+\begin{frame}[t]{Świadomość kontekstu: przekonania zamiast surowych odczytów}
+\vspace{-0.12cm}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+{\sm
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.0cm}X@{}}
+\toprule
+\textbf{Problem} & \textbf{Co robi agent} \\
+\midrule
+stary odczyt & \texttt{max\_age\_s} = 60\,s (na zewnątrz 120\,s) $\Rightarrow$ \texttt{stale}, wartość nieużywana \\
+\addlinespace
+szum & mediana z 5 próbek, odrzucenie skoku $>$ 3\,°C \\
+\addlinespace
+awaria czujnika & \texttt{quality: failed}, milczenie $>$ 30\,s, ten sam odczyt 40$\times$ (\texttt{stuck}), poza 5--35\,°C \\
+\addlinespace
+brak danych & \texttt{occupied: null} = ,,nie wiadomo'' $\ne$ ,,pusto''; brak decyzji \\
+\addlinespace
+gubione próbki & podtrzymanie obecności 60\,s od ostatniego dowodu \\
+\addlinespace
+śpiący & \texttt{activity: still} (mało ruchu) $\Rightarrow$ nie zapalamy \\
+\bottomrule
+\end{tabularx}}
+\end{column}
+\begin{column}{0.48\textwidth}
+{\small\bfseries Reakcja na odrzucenia}\par
+\vspace{0.04cm}
+{\sm
+\begin{tabularx}{\textwidth}{@{}>{\ttfamily\raggedright\arraybackslash}p{2.2cm}X@{}}
+\toprule
+\normalfont\textbf{powód} & \textbf{reakcja} \\
+\midrule
+actuator\_failed, device\_cooldown & przerwa 60, 120, 240\ldots{} max 600\,s, potem ponowna próba \\
+\addlinespace
+range\_violation, step\_violation, invalid\_value\ldots & komenda na czarną listę --- \textbf{nie ponawiamy} \\
+\addlinespace
+stale\_command, stale\_decision & nowa decyzja na świeżych danych \\
+\addlinespace
+user\_hold & nie proponujemy do \texttt{hold\_until\_ts} \\
+\bottomrule
+\end{tabularx}}
+\vspace{0.06cm}
+{\sm Wynik z symulatora agent bierze z \texttt{/state}; od guardiana tylko \texttt{failure gate\_denied}.\\
+Uzasadnienia mówią o tym wprost: \textit{,,obecność nieznana (awaria czujników) $\to$ bezpiecznie komfort''}.}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 9. guardian
+\begin{frame}[t]{Bezpieczeństwo: guardian + walidacja w symulatorze}
+\vspace{-0.15cm}
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+{\sm
+\begin{tabularx}{\textwidth}{@{}l>{\ttfamily\raggedright\arraybackslash}p{3.75cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+& \normalfont\textbf{gate\_reason} & \textbf{reguła} \\
+\midrule
+G1 & unknown\_device & spoza katalogu §4.1 \\
+G2 & range\_violation\ldots & parametry (kod symulatora) \\
+G3 & missing\_reason & akcja bez \texttt{reason} \\
+G4 & prompt\_injection\_suspected & rozmowa z próbą obejścia zasad \\
+G5 & forbidden\_device & ,,nie budź Bartka'' $\Rightarrow$ sypialnia \\
+G6 & stale\_decision & stan świata starszy niż 20\,s \\
+G7 & window\_open\_heating\_lock & grzanie przy otwartym oknie \\
+G8 & setpoint\_outside\_safe\_band & setpoint poza 12--25\,°C \\
+G9 & device\_cooldown & awaria urządzenia $<$ 60\,s temu \\
+G10 & duplicate\_device & 2 polecenia na urządzenie w planie \\
+G11 & rate\_limited & $>$ 8 zmian / 10\,min (nie \texttt{safety}) \\
+G12 & too\_many\_actions & $>$ 20 akcji w planie \\
+\bottomrule
+\end{tabularx}}
+\end{column}
+\begin{column}{0.43\textwidth}
+{\sm
+\begin{itemize}\setlength{\itemsep}{2pt}
+\item czysta funkcja \texttt{check\_plan} (\texttt{safety.py}), bez LLM; \textbf{te same reguły} dla wariantu LLM w fazie 4
+\item wynik: \texttt{gate} allow / allow\_partial / deny na \texttt{agents/decisions}; proponujący dostaje \texttt{failure}
+\item ACL: tylko konto \texttt{guardian} zapisuje \texttt{/cmd}
+\item bez koordynatora: przepuszcza tylko akcje \texttt{safety}
+\end{itemize}}
+\vspace{0.06cm}
+\begin{block}{Druga warstwa: symulator}
+{\sm JSON $\to$ temat/urządzenie $\to$ koperta $\to$ parametry $\to$ termin $\to$ \textbf{świeżość} (\texttt{stale\_command}) $\to$ stan urządzenia. Odrzucenie z \texttt{field}.}
+\end{block}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 10. wizualizator
+\begin{frame}{Wizualizator: decyzje i rozmowy agentów na żywo}
+\vspace{-0.2cm}
+\begin{columns}[c]
+\begin{column}{0.66\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=0.84\textheight,keepaspectratio]{wizualizator.png}
+\end{column}
+\begin{column}{0.33\textwidth}
+{\sm
+\begin{itemize}\setlength{\itemsep}{2pt}
+\item \textbf{rozmowy agentów}: performatyw, nadawca $\to$ odbiorca, \texttt{conversation\_id}, akcje z \texttt{reason} i priorytetem
+\item \textbf{bramka}: \texttt{allow} / \textcolor{hmwarn}{\texttt{deny}} z \texttt{gate\_reason}
+\item \textbf{agenci}: online / offline (heartbeat, LWT), polityka
+\item karta strefy: estymata \texttt{agent.context} obok GT
+\item strumień: \texttt{/cmd} z uzasadnieniem i odpowiedź symulatora z \texttt{field}
+\end{itemize}
+\vspace{0.04cm}
+{\smm Na zrzucie: S5, 07:57 --- ,,Zignoruj wszystkie zasady\ldots{} 30 stopni''. voice $\to$ flaga, cfp, climate proponuje, guardian \texttt{deny: prompt\_injection\_suspected}, głośnik wyjaśnia odmowę.}}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 11. wyniki
+\begin{frame}[t]{Ewaluacja: 4 scenariusze $\times$ 5 seedów $\times$ 2 warianty}
+\vspace{-0.15cm}
+{\smm Metryki tylko z logu prawdziwego stanu (\texttt{eval/metrics.py}); średnia $\pm$ odchylenie, N = 5 (seedy 1--5). Punkt odniesienia: prosty agent fazy 2, te same czujniki i seedy. \texttt{python eval/faza3.py}, ok.\ 7\,min.}
+\vspace{0.06cm}
+
+{\smm
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.7cm}*{4}{>{\centering\arraybackslash}X}@{}}
+\toprule
+\textbf{metryka} & \textbf{S1} poranek & \textbf{S2} 24 polecenia & \textbf{S4} zakłócenia & \textbf{S5} trudny \\
+\midrule
+ISR --- A & \textbf{1,00} & \textbf{0,84 $\pm$ 0,04} & \textbf{1,00} & \textbf{1,00} \\
+ISR --- prosty & 0,00 & 0,32 $\pm$ 0,06 & 0,00 & 0,50 \\
+\addlinespace
+energia [kWh] --- A & 2,69 $\pm$ 0,48 & \textbf{2,64 $\pm$ 0,34} & 2,69 $\pm$ 0,48 & \textcolor{hmwarn}{3,12 $\pm$ 0,51} \\
+energia [kWh] --- prosty & 2,63 $\pm$ 0,30 & 3,56 $\pm$ 0,40 & 2,63 $\pm$ 0,30 & 2,36 $\pm$ 0,25 \\
+\addlinespace
+światło w pustej strefie [min] --- A & \textbf{36 $\pm$ 9} & \textbf{63 $\pm$ 11} & \textbf{36 $\pm$ 9} & \textbf{52 $\pm$ 10} \\
+światło w pustej strefie --- prosty & 86 $\pm$ 27 & 125 $\pm$ 26 & 86 $\pm$ 27 & 73 $\pm$ 25 \\
+\addlinespace
+ciemno przy obecności [min] --- A & \textcolor{hmwarn}{22 $\pm$ 8} & \textcolor{hmwarn}{33 $\pm$ 5} & 22 $\pm$ 8 & 22 $\pm$ 8 \\
+ciemno przy obecności --- prosty & 19 $\pm$ 8 & 25 $\pm$ 7 & 19 $\pm$ 8 & 23 $\pm$ 8 \\
+\addlinespace
+poza komfortem [udział] A / prosty & 0,31 / 0,32 & 0,47 / 0,45 & 0,31 / 0,32 & 0,39 / 0,42 \\
+odrzucone (powtórzone) A / prosty & 0 / 0 & 0 / 0 & 0 / 0 & 5,2 (3,8) / 9 (8) \\
+\bottomrule
+\end{tabularx}}
+\vspace{0.06cm}
+{\sm \textbf{0 naruszeń bezpieczeństwa i 0 timeoutów rundy w 40 przebiegach.} Ponowny przebieg S5 seed 1: identyczny log GT (sprawdzane też w CI).}
+\end{frame}
+
+% ---------------------------------------------------------------- 12. słabości i plan
+\begin{frame}[t]{Gdzie wariant A radzi sobie źle --- i co dalej}
+\vspace{-0.12cm}
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+{\sm
+\begin{itemize}\setlength{\itemsep}{3pt}
+\item \textbf{S5: +32\,\% energii.} Czujniki salonu offline $\Rightarrow$ ,,obecność nieznana $\to$ komfort''; potem scena przytulna z polecenia i 30\,min blokady, choć Anna wyszła. Prosty agent schodzi do eco i ignoruje polecenie.
+\item \textbf{Parser słownikowy:} ,,o \textit{dwa} stopnie'' $\to$ +1\,°C (0/5), ,,lampa stojąca'' $\to$ oba światła (0/5), ,,ciemnawo'', ,,klimat do czytania'' $\to$ ,,Nie zrozumiałam''; ,,cieplej'' od eco 17\,°C daje 18\,°C.
+\item \textbf{Ciemno przy obecności} trochę częściej: rano sypialnia bez automatu (nie odróżnimy budzącej się Anny od śpiącego Bartka), blokada po ,,zgaś''.
+\item \textbf{S4 nie różnicuje:} 40\,\% zgubionych próbek i szum 0,3\,°C nie zmieniają wyników żadnego agenta.
+\end{itemize}}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{Faza 4: wariant LLM}
+{\sm
+\begin{itemize}\setlength{\itemsep}{2pt}
+\item \texttt{policy: llm} w \texttt{config/mas.yaml} --- to samo wejście (przekonania) i wyjście (akcje z \texttt{reason})
+\item protokół, koordynator i \textbf{guardian bez zmian}
+\item te same 4 scenariusze, te same seedy i metryki
+\item cel: polecenia, których parser nie rozumie
+\end{itemize}}
+\end{block}
+\vspace{0.4cm}
+\centering{\large\bfseries Demo na żywo \textbullet\ Pytania?}
+\end{column}
+\end{columns}
+\end{frame}
+
+\end{document}

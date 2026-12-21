@@ -1,4 +1,6 @@
 sim:sim-demo
 agent:agent-demo
+guardian:guardian-demo
+baseline:baseline-demo
 viz:viz-demo
 eval:eval-demo

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Demo bez Dockera: broker (mosquitto z systemu) + symulator + prosty agent + wizualizator.
-# Użycie: scripts/demo.sh [config]      np. HM_SEED=7 scripts/demo.sh config/demo.yaml
+# Demo bez Dockera: broker (mosquitto z systemu) + symulator + 7 agentów wariantu A + wizualizator.
+# Użycie: scripts/demo.sh [config]      np. HM_SEED=7 scripts/demo.sh config/scenarios/s2.yaml
+#         HM_AGENT=baseline scripts/demo.sh config/batch.yaml   # prosty agent fazy 2 zamiast MAS
 # Wymaga: python3 (3.11+), mosquitto (apt install mosquitto / brew install mosquitto).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,7 +25,11 @@ if ! (exec 3<>/dev/tcp/127.0.0.1/1883) 2>/dev/null; then
 else
   echo "broker już działa na 127.0.0.1:1883 — używam go"
 fi
-"$PY" -m homemind.agent --chaos "${HM_CHAOS:-0.02}" & PIDS+=($!)
+if [ "${HM_AGENT:-mas}" = "baseline" ]; then
+  "$PY" -m homemind.agent --chaos "${HM_CHAOS:-0}" & PIDS+=($!)
+else
+  "$PY" -m homemind.mas --config "${HM_MAS_CONFIG:-config/mas.yaml}" & PIDS+=($!)   # każdy agent = osobny proces
+fi
 "$PY" -m homemind.viz --port "${HM_VIZ_PORT:-8080}" & PIDS+=($!)
 sleep 1
 SEED_ARGS=()

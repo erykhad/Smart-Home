@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HomeMind — wizualizator (faza 2)</title>
+<title>HomeMind — wizualizator (faza 3)</title>
 <style>
   :root { --ink:#15202B; --acc:#0F7B5A; --acc2:#1AA37A; --light:#E8F6F1; --soft:#F4F6F8; --line:#D0D7DE;
           --warn:#B42318; --warnbg:#FDECEA; --muted:#4B5563; --amber:#B45309; --amberbg:#FEF3C7; }
@@ -38,7 +38,17 @@
   #state { font-size:14px; padding:3px 12px; }
   input, select { font:inherit; padding:3px 6px; border:1px solid var(--line); border-radius:4px; }
   .controls { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-  #log { height:420px; overflow:auto; font:12px/1.35 ui-monospace, Menlo, monospace; }
+  #log { height:300px; overflow:auto; font:12px/1.35 ui-monospace, Menlo, monospace; }
+  #mas { height:460px; overflow:auto; font:12px/1.35 ui-monospace, Menlo, monospace; }
+  #mas div { padding:3px 0; border-bottom:1px dotted var(--line); }
+  .perf { display:inline-block; min-width:92px; font-weight:700; }
+  .perf.inform { color:#0E7490; } .perf.cfp { color:#7C3AED; } .perf.propose { color:var(--acc); }
+  .perf.refuse, .perf.reject_proposal, .perf.failure { color:var(--warn); } .perf.accept_proposal { color:var(--acc2); }
+  .perf.request { color:var(--amber); }
+  .why { color:var(--muted); font-style:italic; }
+  .agents { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:4px 12px; font-size:13px; }
+  .gate { font-weight:700; padding:0 4px; border-radius:3px; }
+  .gate.allow { background:var(--light); color:var(--acc); } .gate.deny, .gate.allow_partial { background:var(--warnbg); color:var(--warn); }
   #log div { padding:2px 0; border-bottom:1px dotted var(--line); }
   .ok { color:var(--acc); } .bad { color:var(--warn); } .ev { color:var(--amber); }
   .fault { display:flex; justify-content:space-between; align-items:center; padding:4px 6px; margin:4px 0;
@@ -52,7 +62,7 @@
 </head>
 <body>
 <header>
-  <h1>HomeMind <span class="muted">· symulator na żywo</span></h1>
+  <h1>HomeMind <span class="muted">· wariant A (klasyczny MAS) na żywo</span></h1>
   <span>Przebieg: <b id="run">—</b></span>
   <span>Seed: <b id="seed">—</b></span>
   <span>Czas symulacji: <b id="clock">—</b> <span id="period" class="pill">—</span></span>
@@ -66,6 +76,15 @@
   <section>
     <h2>Dom — czujniki (to widzą agenci) i prawda symulatora (GT, tylko diagnostyka)</h2>
     <div class="zones" id="zones"></div>
+  </section>
+  <section>
+    <h2>Rozmowy agentów (agents/*): performatyw, nadawca → odbiorca, uzasadnienie, wynik bramki i walidacji</h2>
+    <div class="controls" style="margin-bottom:6px">
+      <label><input type="checkbox" id="fAuto" checked> propozycje automatyczne</label>
+      <label><input type="checkbox" id="fReplies" checked> accept / reject / wyniki</label>
+      <button onclick="document.getElementById('mas').innerHTML=''">wyczyść</button>
+    </div>
+    <div id="mas"></div>
   </section>
   <section>
     <h2>Temperatura: odczyty czujników (punkty) vs. prawda (linia)</h2>
@@ -88,6 +107,10 @@
     </div>
   </section>
   <section>
+    <h2>Agenci (heartbeat / LWT)</h2>
+    <div class="agents" id="agents"><span class="muted">brak</span></div>
+  </section>
+  <section>
     <h2>Zakłócenia aktywne</h2>
     <div id="faults"><span class="muted">brak</span></div>
     <h2 style="margin-top:10px">Włącz na żywo (sim/faults)</h2>
@@ -101,7 +124,7 @@
     </div>
   </section>
   <section>
-    <h2>Strumień: akcje agenta, odrzucenia, zdarzenia</h2>
+    <h2>Strumień: polecenia /cmd z uzasadnieniem, odpowiedzi symulatora, zdarzenia</h2>
     <div id="log"></div>
   </section>
 </div>
@@ -111,7 +134,58 @@ const ZONES = ["living","kitchen","bedroom","bathroom","hallway","outdoor"];
 const NAMES = {living:"Salon",kitchen:"Kuchnia",bedroom:"Sypialnia",bathroom:"Łazienka",hallway:"Przedpokój",outdoor:"Na zewnątrz"};
 const COLORS = {living:"#0F7B5A",kitchen:"#B45309",bedroom:"#4338CA",bathroom:"#0E7490",hallway:"#9D174D"};
 const S = { sensors:{}, act:{}, gt:{occ:{}, thermal:null}, clock:null, time:null, weather:null,
-            hist:{}, gtHist:{}, simT:0 };
+            hist:{}, gtHist:{}, simT:0, presence:{}, agents:{}, cmdWhy:{} };
+const AGENT_ORDER = ["agent.context","agent.voice","agent.lighting","agent.climate","agent.habits","agent.coordinator","agent.guardian","agent.simple"];
+function short(a) { return (a||"?").replace("agent.",""); }
+function esc(s) { return String(s===undefined||s===null?"":s).replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+function rcv(r) { return Array.isArray(r) ? r.map(short).join(", ") : (r==="*" ? "wszyscy" : short(r)); }
+function pstr(p) { return esc(JSON.stringify(p||{}).replace(/"/g,"")); }
+function masLine(m, html, cls) {
+  const el = document.getElementById("mas"), d = document.createElement("div");
+  d.innerHTML = `<span class="muted">${m.ts ? hhmm(m.ts) : ""}</span> <span class="perf ${m.performative||""}">${m.performative||""}</span> <b>${short(m.source&&m.source.id)}</b> → ${rcv(m.receiver)} ${html}`;
+  if (cls) d.className = cls;
+  el.prepend(d); while (el.childNodes.length > 400) el.removeChild(el.lastChild);
+}
+function onAgents(topic, m) {
+  const kind = topic.split("/")[4];
+  const fa = document.getElementById("fAuto").checked, fr = document.getElementById("fReplies").checked;
+  if (kind === "intents") {
+    masLine(m, `🎤 „${esc(m.text)}” ⇒ <b>${m.intent}</b> ${pstr(m.slots)} <span class="muted">(pewność ${m.confidence}, rozmowa ${m.conversation_id})</span>${m.prompt_injection_flag ? ' <span class="pill bad">prompt injection?</span>' : ""}`);
+  } else if (kind === "cfp") {
+    masLine(m, `ogłasza zadanie <b>${m.intent}</b> ${pstr(m.slots)} <span class="muted">(Contract Net, ${m.conversation_id})</span>`);
+  } else if (kind === "proposals") {
+    if (m.kind !== "intent" && !fa && m.kind !== "safety") return;
+    if (m.performative === "refuse") return masLine(m, `odmowa: <b>${esc(m.refuse_reason)}</b> <span class="muted">(${m.conversation_id})</span>`);
+    if (m.performative === "inform") return masLine(m, `odpowiedź: „${esc(m.answer)}”`);
+    const acts = (m.actions||[]).map(a => `<br>&nbsp;&nbsp;• ${a.device_id} ${pstr(a.params)} <span class="pill ${a.kind==="safety"?"bad":(a.kind==="intent"?"amber":"")}">${a.kind} ${a.priority}</span> <span class="why">${esc(a.reason)}</span>`).join("");
+    masLine(m, `<span class="muted">(${m.conversation_id})</span>${acts}`);
+  } else if (kind === "replies") {
+    if (!fr) return;
+    if (m.performative === "accept_proposal" || m.performative === "reject_proposal") {
+      const rej = (m.rejected_actions||[]).map(r => `${r.device_id}: <b>${r.reason}</b>${r.hold_until_ts ? " do "+hhmm(r.hold_until_ts) : ""}`).join("; ");
+      const acc = (m.accepted_actions||[]).map(a => a.device_id).join(", ");
+      masLine(m, `${acc ? "przyjęte: "+acc : ""} ${rej ? '<span class="bad">odrzucone: '+rej+'</span>' : ""}`);
+    } else {
+      masLine(m, `${m.device_id} ${pstr(m.params)} → <b class="${m.result==="accepted"?"ok":"bad"}">${m.result}</b>${m.reason ? " ("+m.reason+(m.field?", pole "+m.field:"")+")" : ""}`, m.result==="accepted" ? "" : "flashbad");
+    }
+  } else if (kind === "decisions") {
+    if (m.performative === "request") {
+      masLine(m, `plan do sprawdzenia: ${(m.actions||[]).length} akcji <span class="muted">(${(m.actions||[]).map(a => short(a.proposer)+":"+a.device_id).join(", ")})</span>`);
+    } else {
+      const rej = (m.rejected_actions||[]).map(r => `<br>&nbsp;&nbsp;✗ ${r.device_id} ${pstr(r.params)}: <b class="bad">${r.gate_reason}</b>${r.field?" (pole "+r.field+")":""} <span class="why">${esc(r.reason)}</span>`).join("");
+      masLine(m, `bramka: <span class="gate ${m.gate}">${m.gate}</span> ${(m.actions||[]).length} dozwolonych${rej}`, m.gate==="allow" ? "" : "flashbad");
+    }
+  } else if (kind === "conflicts") {
+    masLine(m, `⚔ konflikt o <b>${m.device_id}</b>: ${m.resolution} <span class="why">${esc(m.reason)}</span>`);
+  } else if (kind === "heartbeat") {
+    S.agents[m.source.id] = m;
+  }
+}
+function renderAgents() {
+  const ids = Object.keys(S.agents).sort((a,b) => (AGENT_ORDER.indexOf(a)+99*(AGENT_ORDER.indexOf(a)<0)) - (AGENT_ORDER.indexOf(b)+99*(AGENT_ORDER.indexOf(b)<0)));
+  document.getElementById("agents").innerHTML = ids.length ? ids.map(id => { const a = S.agents[id];
+    return `<span>${a.online ? '<span class="pill">online</span>' : '<span class="pill bad">offline</span>'} ${short(id)}${a.policy ? ' <span class="muted">('+a.policy+')</span>' : ""}</span>`; }).join("") : '<span class="muted">brak</span>';
+}
 const zonesEl = document.getElementById("zones");
 for (const z of ZONES) {
   const d = document.createElement("div"); d.className = "zone"; d.id = "z-"+z;
@@ -163,6 +237,8 @@ function render() {
     const occTxt = !occ ? "—" : (occ.quality === "failed" ? '<span class="pill bad">awaria czujnika</span>'
                    : (occ.value ? "<b>tak</b>" : "nie") + " (" + fmt(occ.confidence,2) + ")");
     h += `<div class="row"><span>obecność (czujnik)</span><span>${occTxt} ${pir && pir.value ? "· ruch" : ""}</span></div>`;
+    const pr = S.presence[z];
+    if (pr) h += `<div class="row"><span>estymata agent.context</span><span>${pr.occupied===null ? '<span class="pill bad">nieznana</span>' : (pr.occupied ? "<b>tak</b>" : "nie")} <span class="pill ${pr.quality==="good"?"":(pr.quality==="failed"?"bad":"amber")}">${pr.quality}</span>${pr.activity ? " "+pr.activity : ""}</span></div>`;
     h += `<div class="gt">GT obecni: ${gtOcc.map(r=>r.replace("res.","")).join(", ") || "nikt"}</div>`;
     if (lux) h += `<div class="row"><span>natężenie</span><span>${fmt(lux.value,0)} lx</span></div>`;
     for (const l of lights) {
@@ -202,6 +278,7 @@ function render() {
     document.getElementById("decisionPeriod").textContent = `(co ${S.time.decision_period_s || 10} s)`;
   }
   renderClock();
+  renderAgents();
   drawChart();
 }
 const STATE_LABEL = {running:"▶ działa", paused:"⏸ PAUZA", loaded:"załadowany", finished:"■ zakończony"};
@@ -268,11 +345,13 @@ function onMsg(topic, m) {
     if (m.state) { S.act[m.device_id] = m; }
     if (m.corr_id) {
       if (m.state) m._flash = m.accepted ? "flash" : "flashbad";
-      logLine(`${hhmm(m.ts)} ${m.accepted ? '<span class="ok">✓ przyjęte</span>' : '<span class="bad">✗ ODRZUCONE</span>'} ${m.device_id} ${m.accepted ? JSON.stringify(m.state).slice(0,90) : "<b>"+m.reason+"</b> "+(m.detail||"")}`);
+      logLine(`${hhmm(m.ts)} ${m.accepted ? '<span class="ok">✓ przyjęte</span>' : '<span class="bad">✗ ODRZUCONE</span>'} ${m.device_id} ${m.accepted ? JSON.stringify(m.state).slice(0,90) : "<b>"+m.reason+"</b>"+(m.field ? " pole <b>"+m.field+"</b>" : "")+" "+esc(m.detail||"")}`);
     }
   } else if (kind === "actuators" && p[7] === "cmd") {
     const who = m.source ? m.source.id : "?";
-    logLine(`${m.ts ? hhmm(m.ts) : ""} → ${who} ${p[6]} ${m.params ? JSON.stringify(m.params) : (m._raw ? "<i>"+m._raw.slice(0,60)+"</i>" : "")}`, "muted");
+    logLine(`${m.ts ? hhmm(m.ts) : ""} → ${who} ${p[6]} ${m.params ? JSON.stringify(m.params) : (m._raw ? "<i>"+m._raw.slice(0,60)+"</i>" : "")}${m.reason ? ' <span class="why">„'+esc(m.reason)+'”</span>' : ""}`, "muted");
+  } else if (kind === "agents") { onAgents(topic, m);
+  } else if (p[3] === "context" && p[4] === "presence") { S.presence[p[5]] = m;
   } else if (topic.endsWith("/context/time")) { S.time = m; S.simT = Date.parse(m.sim_time)/1000; clockBase(m.sim_time);
   } else if (topic.endsWith("/context/weather")) { S.weather = m;
   } else if (topic.endsWith("/sim/clock")) {
